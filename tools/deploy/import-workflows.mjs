@@ -39,6 +39,28 @@ function listWorkflows() {
   return map;
 }
 
+/** 只清理本项目这几条工作流的旧副本，避免重复导入后 ID 引用错乱。 */
+function removeExisting(names) {
+  const existing = listWorkflows();
+  for (const name of names) {
+    const id = existing.get(name);
+    if (id === undefined) {
+      continue;
+    }
+    try {
+      n8n(['unpublish:workflow', `--id=${id}`]);
+    } catch {
+      // 未发布过的工作流 unpublish 会失败，忽略
+    }
+    try {
+      n8n(['delete:workflow', `--id=${id}`]);
+      console.log(`removed existing: ${name} (${id})`);
+    } catch {
+      console.log(`cannot delete ${name} (${id})，可能被其它工作流引用`);
+    }
+  }
+}
+
 function importFile(file) {
   return n8n(['import:workflow', `--input=${path.posix.join(STAGE_DIR, file)}`]);
 }
@@ -49,6 +71,8 @@ const files = readdirSync(WORKFLOW_DIR).filter((name) => name.endsWith('.json'))
 const subFlows = files.filter((name) => name.startsWith('[子]'));
 const mainFlows = files.filter((name) => !name.startsWith('[子]'));
 
+removeExisting(files.map((file) => file.replace(/\.json$/, '')));
+
 for (const file of subFlows) {
   copyFileSync(path.join(WORKFLOW_DIR, file), path.join(STAGE_DIR, file));
   importFile(file);
@@ -56,7 +80,29 @@ for (const file of subFlows) {
 }
 
 const ids = listWorkflows();
-console.log(`workflow ids: ${[...ids.keys()].join(', ')}`);
+console.log(`workflow ids: ${[...ids.entries()].map(([k, v]) => `${k}=${v}`).join(', ')}`);
+
+// n8n 2.x：被引用的子流程必须先发布，主流程才能激活。
+for (const file of subFlows) {
+  const name = file.replace(/\.json$/, '');
+  const id = ids.get(name);
+  if (id === undefined) {
+    console.error(`导入后找不到子流程：${name}`);
+    process.exitCode = 1;
+    continue;
+  }
+  n8n(['publish:workflow', `--id=${id}`]);
+  console.log(`published sub: ${name} (${id})`);
+}
+
+const subIds = new Map();
+for (const file of subFlows) {
+  const name = file.replace(/\.json$/, '');
+  const latest = listWorkflows().get(name);
+  if (latest !== undefined) {
+    subIds.set(name, latest);
+  }
+}
 
 for (const file of mainFlows) {
   const raw = readFileSync(path.join(WORKFLOW_DIR, file), 'utf8');
@@ -67,7 +113,7 @@ for (const file of mainFlows) {
       continue;
     }
     const wanted = node.parameters?.workflowId?.cachedResultName ?? '';
-    const id = ids.get(wanted);
+    const id = subIds.get(wanted);
     if (id === undefined) {
       console.error(`缺少子流程：${wanted}（节点 ${node.name}）`);
       missing = true;
@@ -93,6 +139,6 @@ for (const file of mainFlows) {
     process.exitCode = 1;
     continue;
   }
-  n8n(['update:workflow', `--id=${id}`, '--active=true']);
-  console.log(`activated: ${name} (${id})`);
+  n8n(['publish:workflow', `--id=${id}`]);
+  console.log(`published: ${name} (${id})`);
 }

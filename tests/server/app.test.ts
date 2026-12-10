@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import type { AppConfig } from '../../compute/src/core/config.js';
+import type { AppConfig, ColumnSpec } from '../../compute/src/core/config.js';
 import { AppError } from '../../compute/src/core/errors.js';
 import type { BitableRecord } from '../../compute/src/core/feishu/bitable.js';
 import { createLogger } from '../../compute/src/core/logger.js';
@@ -53,7 +53,11 @@ const PARAMS: RestockParams = {
 };
 
 function makeConfig(
-  options: { tableIds?: Record<string, string>; token?: string } = {},
+  options: {
+    tableIds?: Record<string, string>;
+    token?: string;
+    columns?: Record<string, ColumnSpec>;
+  } = {},
 ): AppConfig {
   const app = { id: '', secret: '' };
   return {
@@ -82,7 +86,7 @@ function makeConfig(
           label: '店铺日汇总',
           prefix: '店铺日汇总_',
           uniqueKey: ['date'],
-          columns: {},
+          columns: options.columns ?? {},
           requiredFields: [],
         },
       ],
@@ -128,6 +132,11 @@ class MemoryStore implements KvStore {
 
 class FakeBitable implements TableClient {
   readonly tables = new Map<string, BitableRecord[]>();
+  readonly upserts: Array<{
+    tableId: string;
+    rows: Array<Record<string, FieldValue | undefined>>;
+    keyFields: string[];
+  }> = [];
   failCreate = false;
   readError: AppError | null = null;
   constructor(private readonly events: string[]) {}
@@ -167,8 +176,10 @@ class FakeBitable implements TableClient {
   async upsert(
     tableId: string,
     rows: Array<Record<string, FieldValue | undefined>>,
+    keyFields: string[],
   ): Promise<{ created: number; updated: number }> {
     this.events.push(`upsert:${tableId}`);
+    this.upserts.push({ tableId, rows, keyFields });
     return { created: rows.length, updated: 0 };
   }
 }
@@ -186,7 +197,11 @@ interface Harness {
 }
 
 async function start(
-  options: { tableIds?: Record<string, string>; token?: string } = {},
+  options: {
+    tableIds?: Record<string, string>;
+    token?: string;
+    columns?: Record<string, ColumnSpec>;
+  } = {},
 ): Promise<Harness> {
   const events: string[] = [];
   const store = new MemoryStore(events);
@@ -367,6 +382,32 @@ describe('导入与库存', () => {
     }
   });
 
+  it('导入写表用中文列名（与读回、配置里的列名一致）', async () => {
+    const harness = await start({
+      columns: {
+        日期: { field: 'date', type: 'date' },
+        订单量: { field: 'orders', type: 'integer' },
+      },
+    });
+    try {
+      const { status } = await harness.request(
+        '/import/parse',
+        post({
+          fileName: '店铺日汇总_20261201.xlsx',
+          contentBase64: 'ZGVtbw==',
+          source: 'auto',
+        }),
+      );
+      expect(status).toBe(200);
+      const upsert = harness.bitable.upserts[0];
+      expect(upsert?.tableId).toBe('tbl-shop');
+      expect(upsert?.keyFields).toEqual(['日期']);
+      expect(upsert?.rows[0]).toEqual({ 日期: '2026-12-01', 订单量: 10 });
+    } finally {
+      await harness.close();
+    }
+  });
+
   it('缺表 ID 返回 400 并说明缺哪个', async () => {
     const harness = await start({ tableIds: { ...TABLE_IDS, shop_daily: '' } });
     try {
@@ -403,6 +444,29 @@ describe('导入与库存', () => {
       expect(created).toBeGreaterThanOrEqual(0);
       expect(switched).toBeGreaterThan(created);
       expect(deleted).toBeGreaterThan(switched);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('库存汇总写表用中文列名（T-02 读回时才认得）', async () => {
+    const harness = await start();
+    try {
+      const { status } = await harness.request(
+        '/inventory/summarize',
+        post({ zipBase64: 'emlw', source: 'auto' }),
+      );
+      expect(status).toBe(200);
+      const rows = harness.bitable.tables.get('tbl-inv') ?? [];
+      expect(rows[0]?.fields).toMatchObject({
+        SKC: 'S1',
+        产品名称: '商品一',
+        平台库存: 5,
+        '7天销量合计': 70,
+        数据不全: '否',
+        快照日期: '2026-12-10',
+      });
+      expect(rows[0]?.fields).not.toHaveProperty('skc');
     } finally {
       await harness.close();
     }

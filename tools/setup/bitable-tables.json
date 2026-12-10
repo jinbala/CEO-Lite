@@ -1,0 +1,188 @@
+{
+  "$comment": "11 张多维表格的建表规格（需求文档第 5 节 T-01~T-11、附录 A.1~A.3）。字段名用中文，与计算模块读写用的列名一致；type 为飞书字段类型：1 文本、2 数字。",
+  "tables": [
+    {
+      "env": "TABLE_PRODUCT_MASTER",
+      "name": "商品主数据",
+      "fields": [
+        { "name": "SKC", "type": 1 },
+        { "name": "产品名", "type": 1 },
+        { "name": "店铺", "type": 1 },
+        { "name": "单独安全库存", "type": 2 },
+        { "name": "单独补货周期", "type": 2 },
+        { "name": "停止补货标记", "type": 1 },
+        { "name": "备注", "type": 1 }
+      ]
+    },
+    {
+      "env": "TABLE_SKC_INVENTORY",
+      "name": "SKC库存汇总",
+      "fields": [
+        { "name": "SKC", "type": 1 },
+        { "name": "SKC货号", "type": 1 },
+        { "name": "产品名称", "type": 1 },
+        { "name": "店铺", "type": 1 },
+        { "name": "平台库存", "type": 2 },
+        { "name": "7天销量合计", "type": 2 },
+        { "name": "30天销量合计", "type": 2 },
+        { "name": "日均销量", "type": 2 },
+        { "name": "可售天数", "type": 2 },
+        { "name": "销量档位", "type": 1 },
+        { "name": "标记", "type": 1 },
+        { "name": "缺货数量合计", "type": 2 },
+        { "name": "平台建议备货量合计", "type": 2 },
+        { "name": "评分", "type": 2 },
+        { "name": "评论数", "type": 2 },
+        { "name": "上架天数", "type": 2 },
+        { "name": "7日加购数", "type": 2 },
+        { "name": "累计加购数", "type": 2 },
+        { "name": "数据不全", "type": 1 },
+        { "name": "缺失字段", "type": 1 },
+        { "name": "SKU数", "type": 2 },
+        { "name": "快照ID", "type": 1 },
+        { "name": "快照日期", "type": 1 },
+        { "name": "计算时间", "type": 1 },
+        { "name": "参数版本", "type": 1 }
+      ]
+    },
+    {
+      "env": "TABLE_FOCUS_SKU",
+      "name": "需关注SKU",
+      "fields": [
+        { "name": "SKU ID", "type": 1 },
+        { "name": "SKC", "type": 1 },
+        { "name": "原因", "type": 1 },
+        { "name": "可用", "type": 2 },
+        { "name": "7天销量", "type": 2 },
+        { "name": "快照日期", "type": 1 },
+        { "name": "快照ID", "type": 1 }
+      ]
+    },
+    {
+      "env": "TABLE_SHOP_DAILY",
+      "name": "店铺日汇总",
+      "fields": [
+        { "name": "日期", "type": 1 },
+        { "name": "客户数", "type": 2 },
+        { "name": "订单量", "type": 2 },
+        { "name": "下单总金额", "type": 2 },
+        { "name": "付款总金额", "type": 2 },
+        { "name": "付款订单数", "type": 2 },
+        { "name": "付款客户数", "type": 2 },
+        { "name": "退款金额", "type": 2 },
+        { "name": "退款订单数", "type": 2 },
+        { "name": "退款客户数", "type": 2 },
+        { "name": "客单价", "type": 2 }
+      ]
+    },
+    {
+      "env": "TABLE_PLATFORM_PROFIT",
+      "name": "平台利润",
+      "fields": [
+        { "name": "账务日期", "type": 1 },
+        { "name": "利润", "type": 2 },
+        { "name": "利润率", "type": 2 },
+        { "name": "流入金额", "type": 2 },
+        { "name": "流出金额", "type": 2 },
+        { "name": "流入笔数", "type": 2 },
+        { "name": "流出笔数", "type": 2 },
+        { "name": "采购成本", "type": 2 },
+        { "name": "结算", "type": 2 },
+        { "name": "支出", "type": 2 },
+        { "name": "退费", "type": 2 },
+        { "name": "赔付", "type": 2 },
+        { "name": "代付", "type": 2 },
+        { "name": "其他", "type": 2 },
+        { "name": "冻结", "type": 2 },
+        { "name": "解冻", "type": 2 },
+        { "name": "提现", "type": 2 },
+        { "name": "充值", "type": 2 },
+        { "name": "转账", "type": 2 },
+        { "name": "还款", "type": 2 },
+        { "name": "还款退回", "type": 2 },
+        { "name": "自定义支出合计", "type": 2 },
+        { "name": "自定义收入合计", "type": 2 }
+      ]
+    },
+    {
+      "env": "TABLE_SALES_STATS",
+      "name": "销量统计快照",
+      "fields": [
+        { "name": "产品标题", "type": 1 },
+        { "name": "店铺", "type": 1 },
+        { "name": "平台", "type": 1 },
+        { "name": "SKU", "type": 1 },
+        { "name": "SKU ID", "type": 1 },
+        { "name": "产品属性", "type": 1 },
+        { "name": "付款订单数", "type": 2 },
+        { "name": "付款订单数(仅平台仓)", "type": 2 },
+        { "name": "付款销售量", "type": 2 },
+        { "name": "付款销售量(仅平台仓)", "type": 2 },
+        { "name": "付款销售额", "type": 2 },
+        { "name": "付款销售额(仅平台仓)", "type": 2 },
+        { "name": "退款订单数", "type": 2 },
+        { "name": "退款数量", "type": 2 },
+        { "name": "退款金额", "type": 2 },
+        { "name": "主图片URL", "type": 1 },
+        { "name": "产品来源URL", "type": 1 },
+        { "name": "窗口起日", "type": 1 },
+        { "name": "窗口止日", "type": 1 }
+      ]
+    },
+    {
+      "env": "TABLE_ACTIVITY_LOG",
+      "name": "活动日志",
+      "fields": [
+        { "name": "时间", "type": 1 },
+        { "name": "角色", "type": 1 },
+        { "name": "动作", "type": 1 },
+        { "name": "对象", "type": 1 },
+        { "name": "结果", "type": 1 },
+        { "name": "说明", "type": 1 },
+        { "name": "关联链接", "type": 1 }
+      ]
+    },
+    {
+      "env": "TABLE_IMPORT_LOG",
+      "name": "导入记录",
+      "fields": [
+        { "name": "时间", "type": 1 },
+        { "name": "文件名", "type": 1 },
+        { "name": "类型", "type": 1 },
+        { "name": "来源", "type": 1 },
+        { "name": "行数", "type": 2 },
+        { "name": "新增", "type": 2 },
+        { "name": "覆盖", "type": 2 },
+        { "name": "结果", "type": 1 },
+        { "name": "说明", "type": 1 }
+      ]
+    },
+    {
+      "env": "TABLE_MODEL_USAGE",
+      "name": "模型用量",
+      "fields": [
+        { "name": "时间", "type": 1 },
+        { "name": "角色或流程", "type": 1 },
+        { "name": "输入命中token", "type": 2 },
+        { "name": "输入未命中token", "type": 2 },
+        { "name": "输出token", "type": 2 },
+        { "name": "估算费用", "type": 2 }
+      ]
+    },
+    {
+      "env": "TABLE_WEEKLY_ARCHIVE",
+      "name": "周报归档",
+      "fields": [
+        { "name": "周起止日期", "type": 1 },
+        { "name": "文档链接", "type": 1 },
+        { "name": "摘要", "type": 1 },
+        { "name": "周起始日", "type": 1 }
+      ]
+    },
+    {
+      "env": "TABLE_RESTOCK_PARAMS",
+      "name": "补货参数",
+      "fields": [{ "name": "参数名", "type": 1 }, { "name": "值", "type": 1 }]
+    }
+  ]
+}

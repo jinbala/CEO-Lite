@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import os from 'node:os';
 import path from 'node:path';
 import type { z } from 'zod';
-import type { AppConfig } from '../core/config.js';
+import type { AppConfig, ColumnSpec } from '../core/config.js';
 import { AppError, toAppError } from '../core/errors.js';
 import type { BitableRecord } from '../core/feishu/bitable.js';
 import { type Logger, summarizeText } from '../core/logger.js';
@@ -300,7 +300,11 @@ export function createApp(deps: ServerDeps): App {
       };
     }
     const client = deps.bitableFor(tableId);
-    const { created, updated } = await client.upsert(tableId, parsed.rows, spec.uniqueKey);
+    const { created, updated } = await client.upsert(
+      tableId,
+      rowsToColumns(parsed.rows, spec.columns),
+      spec.uniqueKey.map((field) => columnOf(spec.columns, field)),
+    );
     await deps.store.put(duplicateKey, { hash: parsed.contentHash });
     await appendImportRecord(importLogId, {
       fileName: input.fileName,
@@ -374,40 +378,40 @@ export function createApp(deps: ServerDeps): App {
     await deps.snapshotStore.save('T-03', oldFocus);
     const now = deps.clock();
     const snapshotId = `snap-${now.getTime().toString(36)}`;
-    // T-02 只写文档里定义的列；数组类字段拼成文本，避免把内部结构写进表格。
+    // T-02/T-03 的列名用中文（第 5 节），与读回时 strField/numField 用的列名一致。
     const inventoryRows = result.aggregates.map((aggregate) => ({
-      skc: aggregate.skc,
-      skcCode: aggregate.skcCode,
-      productName: aggregate.productName,
-      shop: aggregate.shop,
-      platformStock: aggregate.platformStock,
-      sales7d: aggregate.sales7d,
-      sales30d: aggregate.sales30d,
-      dailySales: aggregate.dailySales,
-      sellableDays: aggregate.sellableDays,
-      outOfStockQty: aggregate.outOfStockQty,
-      platformSuggestedStock: aggregate.platformSuggestedStock,
-      rating: aggregate.rating,
-      reviewCount: aggregate.reviewCount,
-      listedDays: aggregate.listedDays,
-      cart7d: aggregate.cart7d,
-      cartTotal: aggregate.cartTotal,
-      dataComplete: aggregate.dataComplete ? '是' : '否',
-      missingFields: aggregate.missingFields.join('、'),
-      skuCount: aggregate.skuCount,
-      snapshotId,
-      snapshotDate: result.snapshotDate,
-      computedAt: now.toISOString(),
-      paramVersion: deps.config.paramVersion,
+      SKC: aggregate.skc,
+      SKC货号: aggregate.skcCode,
+      产品名称: aggregate.productName,
+      店铺: aggregate.shop,
+      平台库存: aggregate.platformStock,
+      '7天销量合计': aggregate.sales7d,
+      '30天销量合计': aggregate.sales30d,
+      日均销量: aggregate.dailySales,
+      可售天数: aggregate.sellableDays,
+      缺货数量合计: aggregate.outOfStockQty,
+      平台建议备货量合计: aggregate.platformSuggestedStock,
+      评分: aggregate.rating,
+      评论数: aggregate.reviewCount,
+      上架天数: aggregate.listedDays,
+      '7日加购数': aggregate.cart7d,
+      累计加购数: aggregate.cartTotal,
+      数据不全: aggregate.dataComplete ? '否' : '是',
+      缺失字段: aggregate.missingFields.join('、'),
+      SKU数: aggregate.skuCount,
+      快照ID: snapshotId,
+      快照日期: result.snapshotDate,
+      计算时间: now.toISOString(),
+      参数版本: deps.config.paramVersion,
     }));
     const focusRows = result.focusRows.map((row) => ({
-      skuId: row.skuId,
-      skc: row.skc,
-      reason: row.reason,
-      available: row.available,
-      sales7d: row.sales7d,
-      snapshotDate: row.snapshotDate,
-      snapshotId,
+      'SKU ID': row.skuId,
+      SKC: row.skc,
+      原因: row.reason,
+      可用: row.available,
+      '7天销量': row.sales7d,
+      快照日期: row.snapshotDate,
+      快照ID: snapshotId,
     }));
     // 先写新行 → 切换当前快照 → 再删旧行；中途失败时 currentSnapshotId 不变（F2-14）。
     await inventoryClient.batchCreate(inventoryId, inventoryRows);
@@ -803,6 +807,30 @@ function numField(row: BitableRecord, name: string): number | null {
 
 function nullableText(value: string): string | null {
   return value === '' ? null : value;
+}
+
+/** 配置文件里的中文列名（E-06：列名只在 config/file-schemas.json 出现一次）。 */
+function columnOf(columns: Record<string, ColumnSpec>, field: string): string {
+  for (const [column, spec] of Object.entries(columns)) {
+    if (spec.field === field) {
+      return column;
+    }
+  }
+  return field;
+}
+
+/** 解析结果是英文字段名；写表前换成多维表格的中文列名。 */
+function rowsToColumns(
+  rows: ParsedRow[],
+  columns: Record<string, ColumnSpec>,
+): Array<Record<string, FieldValue | undefined>> {
+  return rows.map((row) => {
+    const mapped: Record<string, FieldValue | undefined> = {};
+    for (const [field, value] of Object.entries(row)) {
+      mapped[columnOf(columns, field)] = value;
+    }
+    return mapped;
+  });
 }
 
 function toSkcSnapshot(row: BitableRecord): SkcSnapshot {

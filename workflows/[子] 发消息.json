@@ -30,7 +30,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type={{ $json.receiveIdType || 'open_id' }}",
+        "url": "=https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type={{ $('接收消息参数').item.json.receiveIdType || 'open_id' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

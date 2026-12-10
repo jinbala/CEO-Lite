@@ -81,7 +81,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 只做编排：把桥接事件整理成回复参数，不写业务逻辑（E-01）\nconst body = $input.first().json.body;\nconst text = String(body.text ?? '').trim();\nlet reply;\nif (text === '') {\n  reply = '已收到（空消息）';\n} else if (text === '/ping') {\n  reply = 'pong';\n} else {\n  reply = `收到：${text.slice(0, 50)}`;\n}\nreturn [{ json: { app: body.appRole, receiveId: body.openId, text: reply, role: body.appRole } }];"
+        "jsCode": "// 只做编排：把桥接事件整理成回复参数，不写业务逻辑（E-01）\nconst body = $input.first().json.body;\nconst text = String(body.text ?? '').trim();\nlet reply;\nif (text === '') {\n  reply = '已收到（空消息）';\n} else if (text === '/ping') {\n  reply = 'pong';\n} else {\n  reply = `收到：${text.slice(0, 50)}`;\n}\nconst receiveId = body.chatId || body.openId;\nreturn [{ json: { app: body.appRole, receiveId, receiveIdType: body.chatId ? 'chat_id' : 'open_id', text: reply, role: body.appRole, action: '回复消息', target: receiveId, note: `收到：${text.slice(0, 50)}` } }];"
       },
       "id": "b3a3c001-0000-4000-8000-000000000005",
       "name": "整理回复",
