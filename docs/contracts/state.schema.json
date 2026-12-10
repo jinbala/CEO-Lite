@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "state.schema.json",
+  "title": "POST /state/*（X-11）",
+  "type": "object",
+  "required": ["key"],
+  "properties": {
+    "key": { "type": "string", "minLength": 1 },
+    "value": {},
+    "ttlSeconds": { "type": "integer", "minimum": 1 },
+    "expected": {}
+  },
+  "definitions": {
+    "get": { "required": ["key"] },
+    "put": { "required": ["key", "value"] },
+    "delete": { "required": ["key"] }
+  },
+  "additionalProperties": false
+}

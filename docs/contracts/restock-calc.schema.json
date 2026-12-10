@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "restock-calc.schema.json",
+  "title": "POST /restock/calc（X-03）",
+  "type": "object",
+  "required": ["today"],
+  "properties": {
+    "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "allowStale": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

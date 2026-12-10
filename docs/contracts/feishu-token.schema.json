@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "feishu-token.schema.json",
+  "title": "GET /feishu/token（X-06）",
+  "type": "object",
+  "required": ["app"],
+  "properties": {
+    "app": { "type": "string", "enum": ["A", "B", "C", "S"] }
+  },
+  "additionalProperties": false
+}

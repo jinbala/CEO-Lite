@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "usage-record.schema.json",
+  "title": "POST /usage/record（X-05）",
+  "type": "object",
+  "required": ["usage", "kind", "at"],
+  "properties": {
+    "usage": {
+      "type": "object",
+      "required": ["promptCacheHitTokens", "promptCacheMissTokens", "outputTokens"],
+      "properties": {
+        "promptCacheHitTokens": { "type": "integer", "minimum": 0 },
+        "promptCacheMissTokens": { "type": "integer", "minimum": 0 },
+        "outputTokens": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "kind": { "type": "string", "enum": ["chat", "weekly", "alert"] },
+    "at": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

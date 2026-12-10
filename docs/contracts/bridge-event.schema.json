@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ceo-lite.local/contracts/bridge-event.schema.json",
+  "title": "BridgeEvent",
+  "description": "桥接进程转发给本机 n8n Webhook 的载荷（EP-F6-03、F6-04）。文字只转发给本机 n8n，不外发。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "appRole", "openId", "receivedAt"],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "飞书事件 event_id，去重用（F6-05）。"
+    },
+    "type": {
+      "enum": ["message", "cardAction"],
+      "description": "im.message.receive_v1 或 card.action.trigger。"
+    },
+    "appRole": {
+      "enum": ["A", "B", "C"],
+      "description": "收到事件的应用角色（F6-02）。"
+    },
+    "openId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "发送者/点击者的 open_id。"
+    },
+    "chatId": {
+      "type": "string",
+      "description": "会话 ID；卡片回调没带会话号时为空串。"
+    },
+    "text": {
+      "type": "string",
+      "description": "消息原文（仅单聊本人文本消息）。"
+    },
+    "action": {
+      "type": "object",
+      "description": "卡片回传动作（card.action.trigger 的 action 字段）。",
+      "additionalProperties": true
+    },
+    "receivedAt": {
+      "type": "string",
+      "minLength": 1,
+      "format": "date-time",
+      "description": "桥接进程收到的时刻（ISO 8601）。"
+    }
+  }
+}

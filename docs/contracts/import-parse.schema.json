@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "import-parse.schema.json",
+  "title": "POST /import/parse（X-01）",
+  "type": "object",
+  "required": ["fileName", "contentBase64", "source"],
+  "properties": {
+    "fileName": { "type": "string", "minLength": 1 },
+    "contentBase64": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "enum": ["auto", "manual"] }
+  },
+  "additionalProperties": false
+}
