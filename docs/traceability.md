@@ -18,5 +18,11 @@
 | INV-03 SKU ID 往返 | `compute/src/modules/inventory/parse.ts` | `tests/inventory/inventory.test.ts` | 前导零/长 ID 原样保留 |
 | INV-04 汇总守恒 | `compute/src/modules/inventory/parse.ts` | `tests/inventory/inventory.property.test.ts` | 属性测试 |
 | INV-01/02 导入幂等与顺序 | `compute/src/modules/import/` | `tests/import/properties.test.ts` | 重复导入、导出日期比较 |
+| F3-01~F3-20 补货计算 | `compute/src/modules/restock/` | `tests/restock/*.test.ts` | AC-F3-1~AC-F3-4 |
+| INV-06/07/09 补货不变量 | `compute/src/modules/restock/calculate.ts` | `tests/restock/properties.test.ts` | 属性测试 |
+| EP-F3-06 性能 | `compute/src/modules/restock/` | `tests/restock/real-data.test.ts` | 8,012 SKC 9.1 ms |
+| M-10/F7-19/20 用量与额度 | `compute/src/modules/usage/` | `tests/usage/*.test.ts` | AC-F7-6、INV-11 |
+| F9-08 看门狗判断 | `compute/src/modules/watchdog/` | `tests/watchdog/watchdog.test.ts` | AC-F9-2 |
+| F5-02 周报数字 | `compute/src/modules/weekly/` | `tests/weekly/*.test.ts` | AC-F5-2、AC-F5-3、INV-16 |
 
 > 本表随模块推进补齐；未列出的需求视为未完成（Z-05）。
