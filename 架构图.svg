@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 890" width="1320" height="890" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e07b00"/></marker>
+</defs>
+<rect width="1320" height="890" fill="#ffffff"/>
+<text x="660" y="34" font-size="22" font-weight="bold" text-anchor="middle" fill="#222">CEO-Lite 架构图（最终需求文档 V1.0）</text>
+<text x="660" y="58" font-size="13" text-anchor="middle" fill="#666">所有连接都由你的服务器或电脑主动向外发起，服务器不需要公网地址</text>
+
+<!-- 用户 -->
+<rect x="30" y="100" width="240" height="90" rx="8" fill="#e8f0fe" stroke="#3370ff"/>
+<text x="150" y="128" font-size="15" font-weight="bold" text-anchor="middle">你（唯一使用者）</text>
+<text x="150" y="150" font-size="12" text-anchor="middle">手机飞书为主：发消息、点确认卡片</text>
+<text x="150" y="170" font-size="12" text-anchor="middle">网页只做简单查看</text>
+<line x1="270" y1="145" x2="300" y2="145" stroke="#555" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+
+<!-- 飞书 -->
+<rect x="300" y="70" width="400" height="690" rx="10" fill="#eef6ff" stroke="#3370ff" stroke-width="2"/>
+<text x="316" y="92" font-size="14" font-weight="bold" fill="#3370ff">飞书（云端）：4 个自建应用</text>
+
+<rect x="320" y="110" width="360" height="60" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="133" font-size="13" font-weight="bold">运营助理机器人（应用 A）</text>
+<text x="335" y="154" font-size="12" fill="#555">经营问答、补货建议；只读表，可建任务</text>
+
+<rect x="320" y="180" width="360" height="60" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="203" font-size="13" font-weight="bold">秘书助理机器人（应用 B）</text>
+<text x="335" y="224" font-size="12" fill="#555">任务、提醒、汇总活动记录</text>
+
+<rect x="320" y="250" width="360" height="60" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="273" font-size="13" font-weight="bold">资料助理机器人（应用 C）</text>
+<text x="335" y="294" font-size="12" fill="#555">基于知识库回答，并给出出处</text>
+
+<rect x="320" y="320" width="360" height="80" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="341" font-size="13" font-weight="bold">系统应用（S）：定时推送、导入、告警，不接收对话</text>
+<text x="335" y="360" font-size="12" fill="#555">07:00 补货提醒 → 补货群；07:00 活动汇总 → 你的单聊</text>
+<text x="335" y="378" font-size="12" fill="#555">周一 07:00 周报 → 你的单聊；失败告警 → 你的单聊</text>
+<text x="335" y="394" font-size="11" fill="#888">另有“告警群”，由服务器上的看门狗用自定义机器人发消息</text>
+
+<rect x="320" y="410" width="360" height="50" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="432" font-size="13" font-weight="bold">确认卡片（F6）</text>
+<text x="335" y="450" font-size="12" fill="#555">涉及金额的动作先点“确认/驳回”；24 小时未点则过期</text>
+
+<rect x="320" y="470" width="360" height="90" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="492" font-size="13" font-weight="bold">多维表格（11 张表）</text>
+<text x="335" y="512" font-size="12" fill="#555">经营数据：店铺日汇总、平台利润、销量统计、SKC库存汇总</text>
+<text x="335" y="530" font-size="12" fill="#555">需关注SKU、商品主数据、补货参数（手机上可改）</text>
+<text x="335" y="548" font-size="12" fill="#555">活动日志、导入记录、模型用量、周报归档</text>
+
+<rect x="320" y="570" width="360" height="50" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="592" font-size="13" font-weight="bold">任务清单“今日待办”（F1）</text>
+<text x="335" y="610" font-size="12" fill="#555">标题前缀【高】【中】【低】表示优先级</text>
+
+<rect x="320" y="630" width="360" height="50" rx="6" fill="#fff" stroke="#3370ff"/>
+<text x="335" y="652" font-size="13" font-weight="bold">知识库与文档（F8）</text>
+<text x="335" y="670" font-size="12" fill="#555">资料只在飞书里维护一份；提问时现读</text>
+
+<!-- 服务器 -->
+<rect x="820" y="70" width="470" height="630" rx="10" fill="#fff7e6" stroke="#e07b00" stroke-width="2"/>
+<text x="836" y="92" font-size="14" font-weight="bold" fill="#e07b00">你的服务器（Ubuntu/Debian，内网，Docker Compose 两个容器）</text>
+
+<rect x="840" y="110" width="430" height="100" rx="6" fill="#fff" stroke="#e07b00" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="855" y="133" font-size="13" font-weight="bold">容器 1：桥接进程 + 计算模块（Node/TypeScript）</text>
+<text x="855" y="153" font-size="12" fill="#555">为应用 A、B、C 各开 1 条出站长连接，共 3 条</text>
+<text x="855" y="172" font-size="12" fill="#555">3 秒内先应答 → 转给本机 n8n；只处理你本人的消息</text>
+<text x="855" y="191" font-size="12" fill="#e07b00">断线自动重连并告警；稳定性待实测（V5）</text>
+
+<line x1="1055" y1="210" x2="1055" y2="240" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="1065" y="229" font-size="11" fill="#555">本机 Webhook</text>
+
+<rect x="840" y="240" width="430" height="400" rx="8" fill="#ffffff" stroke="#e07b00" stroke-width="2"/>
+<text x="856" y="262" font-size="14" font-weight="bold" fill="#e07b00">容器 2：n8n（SQLite，口令保护，只在内网）</text>
+
+<rect x="860" y="275" width="390" height="60" rx="6" fill="#fff7e6" stroke="#e07b00"/>
+<text x="872" y="297" font-size="13" font-weight="bold">通用角色工作流（1 个，按角色注册表运行）</text>
+<text x="872" y="317" font-size="12" fill="#555">现有：运营 / 秘书 / 资料；加角色 = 加配置 + 建飞书应用</text>
+
+<rect x="860" y="345" width="190" height="50" rx="6" fill="#fff7e6" stroke="#e07b00"/>
+<text x="872" y="366" font-size="13" font-weight="bold">确认子流程（F6）</text>
+<text x="872" y="384" font-size="12" fill="#555">发卡片 → 等点击</text>
+
+<rect x="1060" y="345" width="190" height="50" rx="6" fill="#fff7e6" stroke="#e07b00"/>
+<text x="1072" y="366" font-size="13" font-weight="bold">写日志子流程（F4）</text>
+<text x="1072" y="384" font-size="12" fill="#555">每个动作后固定写一行</text>
+
+<rect x="860" y="405" width="390" height="60" rx="6" fill="#fff7e6" stroke="#e07b00"/>
+<text x="872" y="427" font-size="13" font-weight="bold">定时流程（北京时间）</text>
+<text x="872" y="447" font-size="12" fill="#555">07:00 补货提醒（F3）、活动汇总（F4）；周一 07:00 周报（F5）</text>
+
+<rect x="860" y="475" width="390" height="50" rx="6" fill="#fff7e6" stroke="#e07b00"/>
+<text x="872" y="497" font-size="13" font-weight="bold">用量护栏（F7）</text>
+<text x="872" y="515" font-size="12" fill="#555">每天 150 次上限；月累计 80 元提醒，100 元暂停非必要调用</text>
+
+<rect x="860" y="535" width="390" height="90" rx="6" fill="#fff7e6" stroke="#e07b00"/>
+<text x="872" y="557" font-size="13" font-weight="bold">数据导入流程（F2）</text>
+<text x="872" y="577" font-size="12" fill="#555">识别类型 → 校验 → 按唯一键写入多维表格 → 导入记录</text>
+<text x="872" y="596" font-size="12" fill="#555">全量库存（ZIP，3 万多 SKU）只在服务器上处理，逐片解析</text>
+<text x="872" y="615" font-size="12" fill="#555">文件来源：Webhook（自动）或表单页（手动上传）</text>
+
+<!-- 看门狗 -->
+<rect x="840" y="648" width="290" height="48" rx="6" fill="#fff" stroke="#e07b00"/>
+<text x="850" y="663" font-size="12" font-weight="bold">看门狗（服务器本机定时任务）</text>
+<text x="850" y="678" font-size="11" fill="#555">每 5 分钟检查 n8n 和桥接，异常发告警群</text>
+<text x="850" y="692" font-size="11" fill="#555">每天把备份上传到飞书云空间</text>
+
+<!-- 飞书 <-> 桥接 长连接 -->
+<line x1="840" y1="160" x2="700" y2="160" stroke="#e07b00" stroke-width="2.5" stroke-dasharray="7 5" marker-start="url(#o)" marker-end="url(#o)"/>
+<text x="770" y="148" font-size="11" text-anchor="middle" fill="#e07b00">出站长连接</text>
+<text x="770" y="180" font-size="11" text-anchor="middle" fill="#e07b00">消息·卡片点击</text>
+
+<!-- n8n -> 飞书 HTTPS -->
+<line x1="840" y1="305" x2="700" y2="305" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="770" y="296" font-size="11" text-anchor="middle" fill="#555">回复·发卡片</text>
+<line x1="840" y1="435" x2="700" y2="435" stroke="#555" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="770" y="426" font-size="11" text-anchor="middle" fill="#555">推送·读写表格</text>
+<text x="770" y="452" font-size="11" text-anchor="middle" fill="#555">(HTTPS 出站)</text>
+
+<!-- DeepSeek -->
+<rect x="1010" y="780" width="280" height="70" rx="8" fill="#f3f3f3" stroke="#888"/>
+<text x="1150" y="804" font-size="14" font-weight="bold" text-anchor="middle">DeepSeek API</text>
+<text x="1150" y="824" font-size="12" text-anchor="middle" fill="#555">默认 deepseek-flash，按量计费</text>
+<text x="1150" y="842" font-size="12" text-anchor="middle" fill="#555">月预算 100 元，只算模型费用</text>
+<line x1="1150" y1="640" x2="1150" y2="780" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="1160" y="740" font-size="11" fill="#555">HTTPS 出站</text>
+
+<!-- 店小秘 + 电脑 -->
+<rect x="30" y="640" width="240" height="70" rx="8" fill="#f3f3f3" stroke="#888"/>
+<text x="150" y="668" font-size="14" font-weight="bold" text-anchor="middle">店小秘后台</text>
+<text x="150" y="690" font-size="12" text-anchor="middle" fill="#555">没有接口，只能导出</text>
+<line x1="150" y1="710" x2="150" y2="760" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="30" y="760" width="240" height="110" rx="8" fill="#f3f3f3" stroke="#888"/>
+<text x="150" y="783" font-size="14" font-weight="bold" text-anchor="middle">你的 Windows 电脑</text>
+<text x="150" y="803" font-size="12" text-anchor="middle" fill="#555">自动导出脚本（F10）每天 06:00 后同步</text>
+<text x="150" y="822" font-size="12" text-anchor="middle" fill="#555">开机时顺带拉一份 n8n 备份（可选）</text>
+<text x="150" y="841" font-size="12" text-anchor="middle" fill="#555">关机不影响系统运行（出差没问题）</text>
+<text x="150" y="860" font-size="11" text-anchor="middle" fill="#888">关机期间只是没有新的导出数据</text>
+<path d="M270,810 H800 V580 H860" fill="none" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="530" y="802" font-size="11" text-anchor="middle" fill="#555">POST 到 n8n Webhook（手动导出时改用 n8n 表单页上传）</text>
+
+<!-- 图例 -->
+<line x1="320" y1="868" x2="350" y2="868" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="358" y="872" font-size="11" fill="#555">实线：普通请求</text>
+<line x1="470" y1="868" x2="500" y2="868" stroke="#e07b00" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="508" y="872" font-size="11" fill="#555">橙色虚线：飞书长连接（服务器主动发起）</text>
+<rect x="730" y="860" width="26" height="14" fill="#fff" stroke="#e07b00" stroke-dasharray="4 3"/>
+<text x="764" y="872" font-size="11" fill="#555">虚线框：开发时先实测</text>
+</svg>
