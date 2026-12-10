@@ -12,5 +12,11 @@
 | F3-20 参数默认值 | `config/params.default.json` | `tests/core/config.test.ts` | 默认值齐全 |
 | G-01 时区 | `compute/src/core/time.ts` | `tests/core/time.test.ts` | 周界、跨月 |
 | G-05 密钥 | `config/.env.example`、`tools/check-architecture.mjs` | 架构检查密钥扫描 | 密钥不进 Git |
+| F2-02/04~F2-12 导入解析 | `compute/src/modules/import/` | `tests/import/*.test.ts` | AC-F2-1、AC-F2-3 |
+| E-14 文件类型注册表 | `config/file-schemas.json` | `tests/import/parse.test.ts` | 新增类型只改配置+解析器 |
+| F2-13~F2-18 库存汇总 | `compute/src/modules/inventory/` | `tests/inventory/*.test.ts` | AC-F2-4、AC-F2-5 |
+| INV-03 SKU ID 往返 | `compute/src/modules/inventory/parse.ts` | `tests/inventory/inventory.test.ts` | 前导零/长 ID 原样保留 |
+| INV-04 汇总守恒 | `compute/src/modules/inventory/parse.ts` | `tests/inventory/inventory.property.test.ts` | 属性测试 |
+| INV-01/02 导入幂等与顺序 | `compute/src/modules/import/` | `tests/import/properties.test.ts` | 重复导入、导出日期比较 |
 
 > 本表随模块推进补齐；未列出的需求视为未完成（Z-05）。
