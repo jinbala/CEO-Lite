@@ -1,0 +1,59 @@
+{
+  "name": "[子] 发消息",
+  "nodes": [
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "id": "b2a2c001-0000-4000-8000-000000000001",
+      "name": "接收消息参数",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/feishu/token?app={{ $json.app || 'S' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "b2a2c001-0000-4000-8000-000000000002",
+      "name": "取应用令牌",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type={{ $json.receiveIdType || 'open_id' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "authorization", "value": "=Bearer {{ $('取应用令牌').item.json.token }}" },
+            { "name": "content-type", "value": "application/json; charset=utf-8" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ receive_id: $('接收消息参数').item.json.receiveId, msg_type: 'text', content: JSON.stringify({ text: $('接收消息参数').item.json.text }) }) }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "b2a2c001-0000-4000-8000-000000000003",
+      "name": "发送飞书消息",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "接收消息参数": { "main": [[{ "node": "取应用令牌", "type": "main", "index": 0 }]] },
+    "取应用令牌": { "main": [[{ "node": "发送飞书消息", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

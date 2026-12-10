@@ -1,0 +1,142 @@
+{
+  "name": "[F6] 桥接事件",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bridge-event",
+        "responseMode": "responseNode",
+        "options": { "rawBody": false }
+      },
+      "id": "b3a3c001-0000-4000-8000-000000000001",
+      "name": "接收桥接事件",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "b3a3c001-0000-4000-8000-0000000000aa"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "cond-token",
+              "leftValue": "={{ $json.headers['x-bridge-token'] }}",
+              "rightValue": "={{ $env.BRIDGE_SHARED_TOKEN }}",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b3a3c001-0000-4000-8000-000000000002",
+      "name": "校验共享口令",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": { "respondWith": "json", "responseBody": "={\"ok\":true}", "options": {} },
+      "id": "b3a3c001-0000-4000-8000-000000000003",
+      "name": "应答已收到",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [440, -80]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":false,\"error\":\"bad token\"}",
+        "options": { "responseCode": 401 }
+      },
+      "id": "b3a3c001-0000-4000-8000-000000000008",
+      "name": "应答口令错误",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [440, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "cond-type",
+              "leftValue": "={{ $json.body.type }}",
+              "rightValue": "message",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b3a3c001-0000-4000-8000-000000000004",
+      "name": "只看文本消息",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 只做编排：把桥接事件整理成回复参数，不写业务逻辑（E-01）\nconst body = $input.first().json.body;\nconst text = String(body.text ?? '').trim();\nlet reply;\nif (text === '') {\n  reply = '已收到（空消息）';\n} else if (text === '/ping') {\n  reply = 'pong';\n} else {\n  reply = `收到：${text.slice(0, 50)}`;\n}\nreturn [{ json: { app: body.appRole, receiveId: body.openId, text: reply, role: body.appRole } }];"
+      },
+      "id": "b3a3c001-0000-4000-8000-000000000005",
+      "name": "整理回复",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 120]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": { "mappingMode": "defineBelow", "value": {} },
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "b3a3c001-0000-4000-8000-000000000006",
+      "name": "[子] 发消息",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 120]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": { "mappingMode": "defineBelow", "value": {} },
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "b3a3c001-0000-4000-8000-000000000007",
+      "name": "[子] 写日志（M-06）",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 120]
+    }
+  ],
+  "connections": {
+    "接收桥接事件": { "main": [[{ "node": "校验共享口令", "type": "main", "index": 0 }]] },
+    "校验共享口令": {
+      "main": [
+        [{ "node": "应答已收到", "type": "main", "index": 0 }],
+        [{ "node": "应答口令错误", "type": "main", "index": 0 }]
+      ]
+    },
+    "应答已收到": { "main": [[{ "node": "只看文本消息", "type": "main", "index": 0 }]] },
+    "只看文本消息": { "main": [[{ "node": "整理回复", "type": "main", "index": 0 }], []] },
+    "整理回复": { "main": [[{ "node": "[子] 发消息", "type": "main", "index": 0 }]] },
+    "[子] 发消息": { "main": [[{ "node": "[子] 写日志（M-06）", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}
