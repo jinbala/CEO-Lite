@@ -1,7 +1,7 @@
 /** XLSX 解析与校验（F2-04 ~ F2-08、F2-10、F2-12）。 */
 
 import type { CellValue } from 'exceljs';
-import { Workbook } from 'exceljs';
+import ExcelJS from 'exceljs';
 import type { AppConfig, FileTypeSpec } from '../../core/config.js';
 import type { IssueCode } from '../../core/issue-codes.js';
 import { ISSUE } from '../../core/issue-codes.js';
@@ -85,7 +85,8 @@ export async function parseWorkbook(
   spec: FileTypeSpec,
   options: { today: string },
 ): Promise<{ rows: ParsedRow[]; report: ValidationReport }> {
-  const workbook = new Workbook();
+  // exceljs 是 CommonJS 包：ESM 下只能用默认导入，用具名导入在 Node 运行时会报 SyntaxError。
+  const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   } catch {

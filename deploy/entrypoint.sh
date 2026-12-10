@@ -11,10 +11,11 @@ bridge_pid=$!
 shutdown() {
   kill -TERM "$compute_pid" "$bridge_pid" 2>/dev/null || true
   wait "$compute_pid" "$bridge_pid" 2>/dev/null || true
-  exit 0
+  exit "${1:-0}"
 }
 trap shutdown TERM INT
 
-# 等第一个退出的进程；另一个也一起停掉，避免半死不活。
-wait -n "$compute_pid" "$bridge_pid" 2>/dev/null || true
-shutdown
+# 等第一个退出的进程；把它的退出码传出去，方便看门狗和 docker 记录失败原因。
+wait -n "$compute_pid" "$bridge_pid"
+code=$?
+shutdown "$code"

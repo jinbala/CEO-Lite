@@ -116,6 +116,21 @@ for (const file of sourceFiles) {
   }
 }
 
+// (k) CommonJS 包只能用默认导入：具名导入在 Node 运行时才报错，本地 vitest 会掩盖
+const CJS_PACKAGES = ['exceljs', 'yauzl', 'yaml'];
+for (const file of sourceFiles) {
+  const name = relative(file);
+  const text = readFileSync(file, 'utf8');
+  for (const pkg of CJS_PACKAGES) {
+    const namedImport = new RegExp(`import\\s*\\{[^}]*\\}\\s*from\\s*['"]${pkg}['"]`);
+    if (namedImport.test(text)) {
+      fail(
+        `${name} 用命名导入引入 CommonJS 包 ${pkg}，Node 运行时会报 SyntaxError（改用默认导入）`,
+      );
+    }
+  }
+}
+
 // (g) 密钥扫描
 const secretPatterns = [
   /(?:app_?secret|appSecret|SECRET)\s*[:=]\s*['"][A-Za-z0-9_-]{16,}['"]/i,
