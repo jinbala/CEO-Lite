@@ -1,0 +1,31 @@
+# 角色注册表（E-13）。复制为 roles.yaml 后按实际 App 编号填写。
+# 新增角色 = 这里加一项 + 建一个飞书自建应用，不改代码、不新建工作流。
+roles:
+  - id: ops
+    name: 运营助理
+    app: A
+    promptTemplate: prompts/ops.md
+    readableTables: [skcInventory, focusSku, shopDaily, platformProfit, salesStats, restockList, productMaster]
+    allowedActions: [createTask, queryTask]
+    allowedQueries:
+      - topSales7d
+      - shopDailyRange
+      - platformProfitRange
+      - currentRestockList
+      - outOfStockSkc
+      - overstockSkc
+      - skcDetail
+  - id: secretary
+    name: 秘书助理
+    app: B
+    promptTemplate: prompts/secretary.md
+    readableTables: [tasks, activityLog, weeklyArchive]
+    allowedActions: [createTask, completeTask, queryTask]
+    allowedQueries: [taskList, activitySummary]
+  - id: docs
+    name: 资料助理
+    app: C
+    promptTemplate: prompts/docs.md
+    readableTables: [knowledgeBase]
+    allowedActions: []
+    allowedQueries: [docSearch]

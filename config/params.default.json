@@ -1,0 +1,42 @@
+{
+  "$comment": "补货参数默认值（F3-20）。运行时以多维表格 T-11 的实际值为准，这里只提供缺省与本地测试基线。",
+  "values": {
+    "salesWindowDays": 7,
+    "restockCycleDays": 10,
+    "safetyDays": 3,
+    "hotSalesThreshold": 10,
+    "stableLowerBound": 7,
+    "observeLowerBound": 3,
+    "hotStockDays": 4,
+    "stableStockDays": 3,
+    "qualityRiskReviewCount": 5,
+    "qualityRiskRating": 4,
+    "qualityRiskReviewCountInclusive": false,
+    "overstockSellDays": 45,
+    "newProductExemptDays": 14,
+    "growthCart7d": 5,
+    "growthCartRatio": 0.3,
+    "staleStockDays": 7,
+    "maxMessageItems": 20,
+    "restockTaskDeadline": "18:00"
+  },
+  "labels": {
+    "salesWindowDays": "日均销量天数",
+    "restockCycleDays": "补货周期",
+    "safetyDays": "安全天数",
+    "hotSalesThreshold": "热销阈值",
+    "stableLowerBound": "稳定下限",
+    "observeLowerBound": "观察下限",
+    "hotStockDays": "热销备货天数",
+    "stableStockDays": "稳定备货天数",
+    "qualityRiskReviewCount": "质量风险评论数",
+    "qualityRiskRating": "质量风险评分",
+    "overstockSellDays": "积压可售天数",
+    "newProductExemptDays": "新品豁免上架天数",
+    "growthCart7d": "可能起量7日加购",
+    "growthCartRatio": "可能起量占累计加购比例",
+    "staleStockDays": "库存过期天数",
+    "maxMessageItems": "消息最多列出条数",
+    "restockTaskDeadline": "补货任务截止时刻"
+  }
+}
