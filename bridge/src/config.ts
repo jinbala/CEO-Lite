@@ -101,7 +101,9 @@ export function buildBridgeConfig(
       forwardUrl: base.n8nBridgeWebhookUrl,
       forwardTimeoutMs: base.n8nTimeoutMs,
       sharedToken: env['BRIDGE_SHARED_TOKEN']?.trim() ?? '',
-      computeBaseUrl: `http://${base.computeHost}:${base.computePort}`,
+      // 同容器内默认走 127.0.0.1；容器外部署时可用 COMPUTE_BASE_URL 覆盖。
+      computeBaseUrl:
+        env['COMPUTE_BASE_URL']?.trim() || `http://${base.computeHost}:${base.computePort}`,
       computeAuthToken: base.computeAuthToken,
       alertWebhookUrl: base.alertWebhookUrl,
       healthPort,
