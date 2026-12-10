@@ -1,6 +1,39 @@
 name: ceo-lite
 
 services:
+  # 容器 1：桥接进程 + 计算模块（K-03）。n8n 通过 http://compute:8790 调它。
+  compute:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: ceo-lite-compute
+    restart: unless-stopped
+    mem_limit: 900m
+    memswap_limit: 1200m
+    environment:
+      TZ: Asia/Shanghai
+    env_file: .env
+    ports:
+      - "127.0.0.1:8790:8790"
+      - "127.0.0.1:8791:8791"
+    volumes:
+      - ../data/compute:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:8790/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
   n8n:
     image: n8nio/n8n:2.50.8
     container_name: ceo-lite-n8n
