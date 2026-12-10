@@ -25,7 +25,7 @@ const STRUCTURAL_CODES: ReadonlySet<string> = new Set([
 function makeIssue(
   code: IssueCode,
   message: string,
-  extra: { row?: number; field?: string; value?: string | number | null } = {},
+  extra: { row?: number; field?: string; value?: string | number | boolean | null } = {},
 ): ValidationIssue {
   const issue: ValidationIssue = { code, message };
   if (extra.row !== undefined) {

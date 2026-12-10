@@ -1,6 +1,6 @@
 /** 领域模型与跨模块共享类型。列名到这些字段的映射只写在 config/file-schemas.json（E-06）。 */
 
-export type FieldValue = string | number | null;
+export type FieldValue = string | number | boolean | null;
 
 /** 解析后的通用行：字段名来自配置，值已按类型转换（缺失为 null）。 */
 export type ParsedRow = Record<string, FieldValue>;
@@ -60,7 +60,7 @@ export interface ValidationIssue {
   message: string;
   row?: number;
   field?: string;
-  value?: string | number | null;
+  value?: string | number | boolean | null;
 }
 
 export interface ValidationReport {
