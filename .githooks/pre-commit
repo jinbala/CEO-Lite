@@ -1,0 +1,5 @@
+#!/bin/sh
+# Z-03：提交前跑 check，不得用 --no-verify 跳过。
+set -e
+echo "[pre-commit] npm run check"
+npm run check

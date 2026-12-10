@@ -1,0 +1,5 @@
+#!/bin/sh
+# Z-03：推送前再跑一次 check。
+set -e
+echo "[pre-push] npm run check"
+npm run check

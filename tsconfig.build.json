@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "sourceMap": true
+  },
+  "include": ["compute/src/**/*.ts", "bridge/src/**/*.ts"],
+  "exclude": ["tests", "dist", "node_modules"]
+}
