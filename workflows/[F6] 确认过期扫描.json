@@ -36,7 +36,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 只挑出 pending 且已过期的确认（M-07 过期扫描）\nconst items = $input.first().json.items ?? [];\nconst now = Date.now();\nconst expired = items.filter((item) => {\n  const value = item.value ?? {};\n  if (String(value.status ?? '') !== 'pending') return false;\n  const expiresAt = value.expiresAt ? Date.parse(String(value.expiresAt)) : 0;\n  return expiresAt > 0 && expiresAt <= now;\n});\nreturn [{ json: { count: expired.length, keys: expired.map((item) => item.key), action: expired.length > 0 ? 'notify' : 'skip' } }];"
+        "jsCode": "// 找出 pending 且已过期的确认（M-07 过期扫描）\nconst items = $input.first().json.items ?? [];\nconst now = Date.now();\nconst expired = items.filter((item) => {\n  const value = item.value ?? {};\n  if (String(value.status ?? '') !== 'pending') return false;\n  const expiresAt = value.expiresAt ? Date.parse(String(value.expiresAt)) : 0;\n  return expiresAt > 0 && expiresAt <= now;\n});\nreturn [{ json: { count: expired.length, keys: expired.map((item) => item.key), action: expired.length > 0 ? 'notify' : 'skip' } }];"
       },
       "id": "n-103",
       "name": "挑出过期确认",
@@ -68,13 +68,44 @@
     },
     {
       "parameters": {
-        "jsCode": "const info = $('挑出过期确认').first().json;\nconst text = `有 ${info.count} 个确认已过期，未执行：\\n${info.keys.join('\\n')}`;\nreturn [{ json: { text, count: info.count, keys: info.keys.join(','), openId: String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim() } }];"
+        "jsCode": "// 一条一个 key，后面的节点按条目逐个执行\nconst info = $('挑出过期确认').first().json;\nreturn info.keys.map((key) => ({ json: { key } }));"
       },
       "id": "n-106",
-      "name": "整理过期通知",
+      "name": "拆分过期确认",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [1080, -80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: $json.key, value: { status: 'expired', at: new Date().toISOString() }, ttlSeconds: 86400 }) }}",
+        "options": { "timeout": 15000 }
+      },
+      "id": "n-107",
+      "name": "标记已过期",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, -80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const key = $('拆分过期确认').first().json.key;\nreturn [{ json: { text: `确认已过期，未执行：${key}`, key, openId: String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim() } }];"
+      },
+      "id": "n-108",
+      "name": "整理过期通知",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1520, -80]
     },
     {
       "parameters": {
@@ -95,11 +126,11 @@
         },
         "options": { "waitForSubWorkflow": true }
       },
-      "id": "n-107",
+      "id": "n-109",
       "name": "发过期通知",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1300, -80]
+      "position": [1740, -80]
     },
     {
       "parameters": {
@@ -114,18 +145,18 @@
           "value": {
             "role": "系统",
             "action": "确认过期",
-            "target": "={{ $('整理过期通知').first().json.keys }}",
+            "target": "={{ $('整理过期通知').first().json.key }}",
             "result": "失败",
-            "note": "={{ `过期 ${$('整理过期通知').first().json.count} 个确认` }}"
+            "note": "已过期，未执行"
           }
         },
         "options": { "waitForSubWorkflow": true }
       },
-      "id": "n-108",
+      "id": "n-110",
       "name": "[子] 写过期日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1520, -80]
+      "position": [1960, -80]
     }
   ],
   "connections": {
@@ -133,8 +164,10 @@
     "列出确认": { "main": [[{ "node": "挑出过期确认", "type": "main", "index": 0 }]] },
     "挑出过期确认": { "main": [[{ "node": "有过期确认吗", "type": "main", "index": 0 }]] },
     "有过期确认吗": {
-      "main": [[{ "node": "整理过期通知", "type": "main", "index": 0 }], []]
+      "main": [[{ "node": "拆分过期确认", "type": "main", "index": 0 }], []]
     },
+    "拆分过期确认": { "main": [[{ "node": "标记已过期", "type": "main", "index": 0 }]] },
+    "标记已过期": { "main": [[{ "node": "整理过期通知", "type": "main", "index": 0 }]] },
     "整理过期通知": { "main": [[{ "node": "发过期通知", "type": "main", "index": 0 }]] },
     "发过期通知": { "main": [[{ "node": "[子] 写过期日志", "type": "main", "index": 0 }]] }
   },
