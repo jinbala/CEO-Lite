@@ -4,8 +4,8 @@
 
 - **已有 / 部分**：仅说明对应代码、静态配置、导出或用例可定位；不是测试通过或验收通过。`tests/server/app.test.ts` 使用注入替身，桥接测试也不等于实际飞书交互；真实文件集成测试缺本机样例时会跳过。
 - **缺失**：没有找到要求的实现、可执行用例、记录或产物。**阻塞**：已知缺件或接线问题使该项不能完整验收。**未执行**：本次未执行，仓库也未见足以确认该项通过的执行记录；不否定仓库外可能存在的记录。**不在范围**：规格明确不做。
-- [验收清单](../tests/acceptance/README.md)列出 50 条 AC 的重跑步骤与判据，**不是实测结果**。当前缺 `tests/acceptance/regression-cases.md`（清单引用的 F7/F8 回归题及资料）和清单所述 `tests/acceptance/verify-traceability.ts`。
-- 下列工作流为本地 JSON 导出（均 `active: false`）。静态核对发现 F2、F3、F4、F5、F9 及 F7、任务、模型调用、告警、请求确认、确认结果子流程的入口触发器没有通向后续节点的出边。F6、发消息、写日志有入口连线，不代表已导入、发布或实际可运行。`tools/deploy/import-workflows.mjs` 是导入/解析子流程 ID 的工具，不是部署执行记录。
+- [验收清单](../tests/acceptance/README.md)列出 50 条 AC 的重跑步骤与判据，`tests/acceptance/regression-cases.md` 提供 F7/F8 回归题，`tests/acceptance/verify-traceability.ts` 检查编号和追溯链接。它们是验收设计与静态检查，不代表业务 AC 已实测通过。
+- 下列工作流为本地 JSON 导出，当前 19 个均 `active: true`，触发器和子流程连接已完成静态核对。`active` 只是导出字段，仓库仍没有 n8n 导入/发布记录，不能证明运行实例已生效；`tools/deploy/import-workflows.mjs` 是导入/解析子流程 ID 的工具，不是部署执行记录。
 
 ## 功能需求与工程落点（§6）
 
@@ -17,7 +17,7 @@
 | F2-01、F2-03、EP-F2-07 | 部分：`workflows/[F2] 导入.json` 有带口令判断的 Webhook 节点和 ZIP/普通文件分支，入口未接线且依赖 JSON `kind`/`contentBase64`，不接 F10 的 multipart；缺手动表单和共享入口 Schema。计算层 `compute/src/server/schemas.ts` 与 `docs/contracts/import-parse.schema.json`、`docs/contracts/inventory-summarize.schema.json` 不等于上传入口契约。 | `tests/server/app.test.ts`、`tests/server/contracts.test.ts` 仅验证计算层；缺 Webhook/表单联调。 | AC-F2-1、AC-F2-4、AC-F2-6 |
 | F2-02、F2-04、F2-05、F2-06、F2-07、F2-08、F2-10、F2-12 | 解析已有：`compute/src/modules/import/`、`config/file-schemas.json`；前缀、日期、缺失值、去合计/重复行、文本 SKU 和销量窗口有对应逻辑。F2-12 的写入经 X-01/M-04；表上读回未验。 | `tests/import/parse.test.ts`、`tests/import/validation.test.ts`、`tests/import/integration.test.ts`；模拟写表见 `tests/server/app.test.ts`。 | AC-F2-1、AC-F2-3、AC-F2-4 |
 | F2-09、F2-11、EP-F2-06 | 部分：`compute/src/modules/import/identity.ts` 有哈希及导出日期比较函数；`compute/src/server/app.ts` 的普通导入记录哈希并按键 upsert，但写前未比较已写行的导出日期，库存 ZIP 分支未接内容哈希去重。 | `tests/import/parse.test.ts`、`tests/import/properties.test.ts` 只证明哈希/比较器性质，缺重放、乱序最终表状态和并发写测试。 | AC-F2-3 |
-| F2-13、F2-15、F2-16、EP-F2-05 | `compute/src/modules/inventory/parse.ts`、`xlsx-stream.ts`、`zip.ts` 有流式逐片、汇总及结构错误/字段缺失区分；结构错误的实际告警未证。 | `tests/inventory/inventory.test.ts`、`tests/inventory/edge.test.ts`、`tests/inventory/inventory.property.test.ts`；`tests/inventory/inventory.integration.test.ts` 是本机文件解析用例，不是完整导入耗时/内存报告（V7）。 | AC-F2-4、AC-F2-5、AC-F2-6 |
+| F2-13、F2-15、F2-16、EP-F2-05 | `compute/src/modules/inventory/parse.ts`、`xlsx-stream.ts`、`zip.ts` 有流式逐片、汇总及结构错误/字段缺失区分；修复 Windows 大 XLSX 解压流结束挂起并登记 `docs/bugs.md` BUG-001。 | `tests/inventory/inventory.test.ts` 新增大于单块 XLSX ZIP 分片及连续 ZIP 条目回归；真实四分片 ZIP 通过正式解析器得到 32,048 SKU、8,012 SKC、结构校验通过。此开发机结果不代表服务器峰值内存或 S-1 写表。 | AC-F2-4、AC-F2-5、AC-F2-6 |
 | F2-14、F2-17、EP-F2-09 | 部分：`compute/src/server/app.ts` 库存分支先备份、写两表新行、切当前编号、删旧行；`compute/src/core/feishu/snapshot.ts` 有轮转。补货和通用读接口未按当前编号过滤；导入未复用 F3 回填档位、标记、建议量和关注 SKU 第三类原因，普通导入覆盖前未备份。 | `tests/server/app.test.ts` 仅模拟写序及写失败时指针不变；`tests/inventory/inventory.test.ts` 验前两类关注原因；缺 INV-05 的故障注入、所有读方一致性及真实表回读。 | AC-F2-4、AC-F2-5 |
 | F2-18 | 缺失：库存导入未自动补写 T-01 中的新 SKC。 | 缺新 SKC 补齐和重复导入用例。 | AC-F2-4 相关 |
 | F2-19、F2-20 | 部分：`compute/src/server/app.ts` 记录正常/部分失败及普通导入重复；F2 导出有结果消息和日志节点，但入口断开，鉴权/上游失败和真实单聊链路未覆盖。 | `tests/server/app.test.ts` 模拟导入记账；缺 n8n 通知、失败分支及 T-08 对账。 | AC-F2-1、AC-F2-3、AC-F2-5 |
@@ -45,7 +45,7 @@
 | F7-10、F7-11、F7-13、EP-F7-07、EP-F7-08 | 缺失/部分：模型请求区分 system/user，但没有使用版本化配置模板，没有 X-11 六轮历史、5 秒先回或 10 秒测量；缺回归题文件。 | 缺跨重启对话、响应时间、每角色 10 题及重跑结果。 | AC-F7-1、AC-F7-7 |
 | F7-16、F7-17、F7-18、F7-19、F7-20、F7-21、EP-F7-03、EP-F7-06 | 部分：`compute/src/modules/usage/` 与 X-05 算费用/额度并记账；`workflows/[子] 模型调用.json` 在调用之后才记账，不能先拦截，无阈值通知闭环；模型回退是 `deepseek-chat`，接口地址及价格未统一外置。假设费用不是实测。 | `tests/usage/usage.test.ts`、`tests/usage/usage.property.test.ts`、`tests/server/app.test.ts` 验计算/模拟记账；缺真实前置限额、失败/并发记账、80/100 元通知及 V6 一周用量。 | AC-F7-6 |
 | F8-01、F8-02、F8-03、F8-04、F8-05、F8-06、F8-07、F8-08、F8-09、EP-F8-01、EP-F8-02、EP-F8-03、EP-F8-04 | 缺失：角色配置只有 `docSearch` 占位，未见 M-11、资料现读、摘要/作废过滤、最多三份/约两万字裁剪、出处及无结果链路；无向量库符合范围，不等于实现。 | 缺纯函数测试、知识库样本文档、20 问和 V13 读长文档实测。 | AC-F8-1、AC-F8-2、AC-F8-3、AC-F8-4、AC-F8-5 |
-| F9-01、F9-02、F9-03、F9-04、F9-05、EP-F9-01、EP-F9-04 | 部分：`deploy/docker-compose.yml`、`deploy/Dockerfile`、`deploy/entrypoint.sh` 配置两容器、固定镜像、时区、持久卷、重启、绑定和轮转；`deploy/README.md` 有既有环境摘要，但缺完整环境输出、升级/备份记录和干净主机复跑。 | `tests/server/app.test.ts` 测计算口令与健康接口；缺真实绑定、n8n 登录、双容器从零启动与日志验证。 | AC-F9-6 |
+| F9-01、F9-02、F9-03、F9-04、F9-05、EP-F9-01、EP-F9-04 | 部分：`deploy/docker-compose.yml`、`deploy/Dockerfile`、`deploy/entrypoint.sh` 配置两容器、固定镜像、时区、持久卷、重启、绑定和轮转；`deploy/README.md` 有既有环境摘要。本轮 `npm run build` 通过，计算服务在本地临时端口启动后 `/healthz` 返回 200；Compose 语法用临时空 env 文件校验通过，未启动 Docker 容器。 | `tests/server/app.test.ts` 测计算口令与健康接口；F9-05 环境输出和现有容器的绑定快照见 [S-2 记录](spikes/S-2.md)；仍缺干净部署后的访问范围核验、n8n 登录、双容器从零启动与日志验证。 | AC-F9-6 |
 | F9-06、F9-07、EP-F9-03 | 阻塞：`workflows/[F9] 失败告警.json` 的错误触发器未接线，未见其他导出的 error workflow 绑定；`workflows/[子] 告警.json` 使用群机器人 Webhook 而非 M-03 用户单聊，桥接 `alerts.ts` 与未实现的 `/alert` 对接。 | `tests/bridge/connection.test.ts` 对模拟告警/恢复判定有用例；缺实际失败、断线、去重与单聊计时。 | AC-F9-1 |
 | F9-08、F9-09、F9-10、EP-F9-02 | 部分：`compute/src/modules/watchdog/` 有连续失败、恢复和磁盘纯判断；`deploy/scripts/watchdog.sh` 每轮只探一个地址（默认 n8n），未查计算模块也未接磁盘判断；服务器失联依赖 F4 心跳。 | `tests/watchdog/watchdog.test.ts` 仅验纯逻辑；缺停机、恢复和实际低盘空间告警演练。 | AC-F9-2、AC-F9-4 |
 | F9-11、F9-12、F9-15、EP-F9-06 | 部分：`deploy/scripts/backup.sh` 归档持久数据与工作流、校验后改名、保留七份，不显式加入 `.env`；校验失败时会删除未校验的 `.part`，与 F9-12 末句不符；无 SQLite 一致性/脚本安全重跑证据。 | 缺备份内容、失败保留、恢复可用性、重复运行验证。 | AC-F9-3 |
@@ -135,18 +135,18 @@
 | E-07、E-13、E-14、E-15、E-16 | `config/`、`compute/src/core/config.ts`、导入模块、`compute/src/modules/restock/marks.ts`、M-08；配置、解析和规则有单测。 | 配置扩展链路缺失，阈值/字段/地址仍有硬编码；缺 AC-F7-8 和新类型/规则不改骨架的验证。 |
 | E-10 | 本地 Git、导出目录与 `.gitignore`。 | 工作树部分导出尚未纳入提交，未见阶段标签与期报对应证据。 |
 | E-11、E-12、E-25 | `docs/contracts/`、`compute/src/server/schemas.ts`、`bridge/src/events.ts`、模块 README、`package-lock.json`；`tests/server/contracts.test.ts`、`tests/bridge/events.test.ts`。 | 缺上传/模型动作查询/专用日志等入口契约、完整响应/兼容性校验，部分运行说明未跟上导出；不能据依赖锁定判整个安全编码通过。 |
-| E-17、E-18、E-19、E-20、E-21 | M-02/M-04、流式库存模块、桥接应答及退避；`tests/inventory/inventory.test.ts`、`tests/bridge/handler.test.ts` 是局部验证。 | 缺 V3/V7 限额/性能、任务限速、缓存实测、真实 3/5/10 秒响应证据。 |
+| E-17、E-18、E-19、E-20、E-21 | M-02/M-04、流式库存模块、桥接应答及退避；库存回归用例与本机真实 ZIP 解析已有记录。 | 缺 V3 限额、目标服务器峰值内存测量、任务限速、缓存实测及真实 3/5/10 秒响应证据。 |
 | E-22、E-23、E-24 | `compute/src/core/errors.ts`、`logger.ts`、状态库、`bridge/src/forwarder.ts`、Compose 日志配置；`tests/core/errors.test.ts`、`tests/core/logger.test.ts`、`tests/core/state.test.ts`、`tests/bridge/handler.test.ts`。 | 外部调用未全接统一处理、未覆盖所有幂等写和脱敏；桥接转发的告警路由、导出框架的完整日志字段与统一失败处理仍缺。 |
-| E-26、E-27、E-28 | `tests/` 的逻辑/模拟/条件真实文件用例、`tests/acceptance/README.md`；`package.json` 的 `check` 和 `tsconfig.json`。 | 测试缺口见功能及 INV 表；验收/专项文档脚本未齐；不以现有测试文件或一次静态检查宣称全量 `check` 通过。 |
+| E-26、E-27、E-28 | `tests/` 的逻辑/模拟/条件真实文件用例、`tests/acceptance/README.md`、`regression-cases.md` 和 `verify-traceability.ts`；`package.json` 的 `check` 和 `tsconfig.json`。 | 测试缺口见功能及 INV 表；静态追溯检查不代表 AC 实测。当前 `npm run check` 已通过，不据此宣称未执行的真实环境验收通过。 |
 | E-29、E-30 | `deploy/docker-compose.yml`、`deploy/README.md`、副本表重跑清单。 | 缺干净部署/恢复与正式写入前副本表验证、阶段交付记录。 |
 | DoD-01、DoD-13、Z-05、Z-16 | 本矩阵编号→实现→测试→AC、INV 表。 | 追溯覆盖不是实现/验收覆盖；没有测试的条款仍未完成。 |
-| DoD-02、Z-01、Z-02、Z-03、Z-13 | `package.json`、`tools/check-architecture.mjs`、`tools/check-coverage.mjs`、`.githooks/pre-commit`、`.githooks/pre-push`；D-003。 | 当前轻量档 70%/85%/5%，P2 标准 85%/95%/3% 未切；架构脚本仅查契约目录/文件、部分硬编码与密钥模式，跳过 `compute/src/` 与 `bridge/src/` 的密钥正则扫描，直连接口部分仅告警，不验工作流路径；钩子文件不证明每次提交/推送均执行。 |
+| DoD-02、Z-01、Z-02、Z-03、Z-13 | `package.json`、`tools/check-architecture.mjs`、`tools/check-coverage.mjs`、`.githooks/pre-commit`、`.githooks/pre-push`；D-003。 | 当前轻量档 70%/85%/5%，P2 标准 85%/95%/3% 未切；架构脚本仅查契约目录/文件、部分硬编码与密钥模式，跳过 `compute/src/` 与 `bridge/src/` 的密钥正则扫描，直连接口部分仅告警，不验工作流路径；本轮只读确认 `core.hooksPath=.githooks`，并通过 `git hook run pre-commit` 实际执行成功（`npm run check` 全通过）；尚无真实提交和推送记录，pre-push 仅静态核对。 |
 | DoD-03、DoD-04、DoD-05、DoD-06、DoD-07、DoD-08、DoD-09 | 分别对应 E-26/E-27、E-07、E-05、E-11/E-25、E-22/E-23、E-24、E-12。 | 部分有测试与文档；仍有配置、复用、入口、失败处理与日志缺口，见上表。 |
 | DoD-10、DoD-11、DoD-12、Z-04 | 副本表清单、性能用例、`docs/reviews/README.md`。 | 缺副本表验证、性能实测及附录 F 要求的独立逐条评审记录；README 是模板，不是评审通过。 |
 | DoD-14、Z-07、Z-08 | `docs/debt.md`、`docs/exceptions.md` 已有登记模板。 | 未见已登记条目或独立审查，不能以空表证明无债/无例外。 |
 | Z-06、Z-11、Z-12 | `docs/reports/README.md` 列出期报要求。 | 缺逐条原则审计、每周检查记录及含工程合规的正式期报。 |
 | Z-09、Z-10 | §0.4、§1.5 及附录 F 是执行规则。 | 未见原文下发留证或违规处理记录；不因无记录推断违规。 |
-| Z-14、Z-15、Z-17 | 多处 `fast-check` 用例见 INV 表。 | 未覆盖所有 INV，缺 `docs/bugs.md` 和可追溯的缺陷/最小反例记录；形式化证明按规格不在本期范围。 |
+| Z-14、Z-15、Z-17 | 多处 `fast-check` 用例见 INV 表；`docs/bugs.md` 登记 BUG-001 及对应回归测试。 | 未覆盖所有 INV，属性反例记录仍待补充；形式化证明按规格不在本期范围。 |
 
 ## 全局约束、非功能、组件与风险（§2、§3、§7、§8）
 
@@ -175,35 +175,35 @@
 
 | 编号 | 可追溯材料 | 当前结论 |
 |---|---|---|
-| S-1（V3） | [S-1 记录](spikes/S-1.md)：本会话在 `ceo-lite-compute`（Node 22.24.0）中以 `env -i` 无凭据执行 `node /tmp/p1-s1-runner.mjs --dry-run`，解析实际 ZIP `/tmp/p1-s1.zip`（来自 `.tmp/P1-S3/output/库存全量_20261211_043019.zip`）成功：`parts=4 rows=32048 skcs=8012 fields=38`。 | 阻塞 / 未执行：计数仅来自原 ZIP 解析，不是写入实测。未调用飞书 API、未创建 Base 或表、未写记录；未尝试核查或解释之前可能创建的 Base。真实批量写入、dup/upsert、分页读回、写入及读回耗时、手机端均未验证；备选未选定。 |
-| S-2（V5） | [S-2 记录](spikes/S-2.md)：飞书后台已核实 T1、T2 均存在且已启用并发布 1.0.0；两应用事件配置页保存后显示长连接模式，但未看到消息事件条目，T1 版本预览将该配置列为待发布变更，连接验证显示“连接失败”。两应用权限页当前可见权限均为 `im:message.p2p_msg:readonly`，所需事件权限待核验。另有本地 `tools/setup/s2-observer.mjs` / `tests/bridge/s2-observer.test.ts`（9 项离线测试通过）、安全凭据导入器及 8 项合成测试。`npm run check` 已在本轮修正工作流格式后通过，33 个测试文件、290 项测试。App SDK `1.57.0` 未导出 `registerApp`，H-01 改为用户在飞书开发者后台手动建应用、CLI 隐藏录入凭据。 | 阻塞 / 未执行：后台配置和离线测试不构成 S-2 实测。两个应用的消息事件、权限和凭据安全导入仍待核验，未运行真实长连接，未做 24 小时观察、1 分钟断网、测试容器重启或 ACK 端到端测量；无恢复及跨应用串扰结论，未确认备选，P-1 状态不变。 |
+| S-1（V3） | [S-1 记录](spikes/S-1.md)：本会话在 `ceo-lite-compute`（Node 22.24.0）中以 `env -i` 无凭据执行 `node /tmp/p1-s1-runner.mjs --dry-run`，解析实际 ZIP `/tmp/p1-s1.zip`（来自 `.tmp/P1-S3/output/库存全量_20261211_043019.zip`）成功：`parts=4 rows=32048 skcs=8012 fields=38`。V16 对该批 13 个完整性字段统计为 0 缺失；正式 ZIP 解析器修复 Windows 大分片挂起后，本机真实 ZIP 复测 32,048 SKU / 8,012 SKC、结构校验通过，详见 S-1 记录和 BUG-001；另用 Windows .NET ZIP/XML API 直接从原始 ZIP 独立核对，确认 32,048 个唯一 SKU、8,012 个唯一 SKC，无空键或重复 SKU 键。另有 `spikes/s1-preflight.mjs` 写入前分页检查同名 Base，6 项 Spike 离线测试覆盖同名项、畸形列表、重复或缺失分页令牌和权限错误；响应形状尚未用真实 API 核实。 | 阻塞 / 未执行：dry-run 计数不是写入实测；未调用飞书 API、未创建 Base 或表、未写记录。真实批量写入、dup/upsert、分页读回、写入及读回耗时、手机端均未验证；备选未选定。历史同名 Base 状态与隔离测试表授权仍待核实；沿用现有不再次建 Base、不重试写入、不访问正式表的边界。 |
+| S-2（V5） | [S-2 记录](spikes/S-2.md)：飞书后台已核实 T1、T2 均存在且已启用并发布 1.0.0；两应用事件配置页保存后显示长连接模式，但未看到消息事件条目，T1 版本预览将该配置列为待发布变更，连接验证显示“连接失败”。两应用权限页当前可见权限均为 `im:message.p2p_msg:readonly`，所需事件权限待核验。另有本地 `tools/setup/s2-observer.mjs` / `tests/bridge/s2-observer.test.ts`（9 项离线测试通过）、安全凭据导入器及 8 项合成测试。当前正式 `npm run check` 已通过，41 个测试文件、424 项测试；S-1 的 6 项预检离线测试属于 `spikes/` 临时验证目录，不纳入正式质量门。App SDK `1.57.0` 未导出 `registerApp`，H-01 改为用户在飞书开发者后台手动建应用、CLI 隐藏录入凭据。 | 阻塞 / 未执行：后台配置和离线测试不构成 S-2 实测。两个应用的消息事件、权限和凭据安全导入仍待核验，未运行真实长连接，未做 24 小时观察、1 分钟断网、测试容器重启或 ACK 端到端测量；无恢复及跨应用串扰结论，未确认备选，P-1 状态不变。 |
 | S-3（V9） | [S-3 记录](spikes/S-3.md)：2026-12-10/11 在真实 Windows 登录环境运行未经修改的旧脚本，四类文件下载成功；上传重定向到本机无落盘 mock。 | 通过，仅限真实页面选择器与下载兼容性；不证明真实 NAS、飞书写表或下游生效。 |
-| S-4（V1/V2/V4/V14/V16） | 应用创建/服务器摘要、任务导出、建表工具与库存校验。 | 部分材料，不是 S-4 结论；缺审批、任务实操、协作者、完整环境输出和缺失比例。 |
-| P-1 | 要求 S-1/S-2/S-3 有通过或选定备选的记录才开始 P0 业务开发（骨架可并行）。 | 未放行；S-1 仅有解析 dry-run，S-2 尚未开始真实长连接实验，两项均未通过且未选定备选。 |
+| S-4（V1/V2/V4/V14/V16） | 应用创建/服务器摘要、任务导出、建表工具与库存校验。V16 已对 2026-12-11 最新库存四分片完成离线统计，32,048 行、8,012 个 SKC，13 个完整性字段均未见缺失；脱敏 JSON 位于 `.tmp/P1-S3/logs/v16-result-2026-12-11.json`。 | 部分材料，不是 S-4 总结论；V14 已完成目标主机只读检查；仍缺审批、任务实操和协作者验证。V16 结论仅适用于该批输入，不解除 S-1 写入与 S-2 长连接阻塞。 |
+| P-1 | 要求 S-1/S-2/S-3 有通过或选定备选的记录才开始 P0 业务开发（骨架可并行）。 | 未放行；S-1 仅完成离线解析和源数据独立基线，S-2 尚未开始真实长连接实验，两项均未通过且未选定备选。 |
 | P0、P1、P2、P3 | §9 为分期范围，现有文件分布不能反推阶段完成；`docs/reports/README.md` 仅为模板。 | 未见期末报告、独立评审、阶段标签与手机连续 3 天用后记录；不标任何阶段已验收。 |
 
 | 编号 | 可定位的现状 | 未取得的现场证据 / 备选状态 |
 |---|---|---|
 | V1 | `deploy/README.md` 有 4 个应用的历史部署记录；`tools/setup/create-feishu-app.mjs` 仅本地录入凭据，不能创建或验证应用。 | 部分记录：应用须在飞书开发者后台手动创建，未见本租户是否需要管理员审批的专项结果；规格无备选。 |
 | V2 | M-05 导出片段。 | 阻塞：缺真实创建、提醒、完成、查询、原生优先级记录；未定是否仅保留创建/查询。 |
-| V3 | M-04 分页/分批；[S-1 记录](spikes/S-1.md)中的 dry-run 仅取得原 ZIP 解析计数。 | 阻塞 / 未执行：无真实写入行数、容量或批量限制证据；批量写入、dup/upsert、分页读回、写入及读回耗时、手机端均未验证。未选择仅保留需关注 SKC 的备选。不得再次建 Base、重试写入或访问正式表/正式环境。 |
+| V3 | M-04 分页/分批；[S-1 记录](spikes/S-1.md)中的 dry-run 仅取得原 ZIP 解析计数；新增的 S-1 写入 runner 会先完整分页检查同名 Base，检查异常或发现同名项时终止。 | 阻塞 / 未执行：无真实写入行数、容量或批量限制证据；批量写入、dup/upsert、分页读回、写入及读回耗时、手机端均未验证。未选择仅保留需关注 SKC 的备选。历史同名 Base 状态与隔离测试表授权仍待核实；目前不再次建 Base、不重试写入，也不访问正式表。 |
 | V4 | `tools/setup/bitable-tables.json` 与建表脚本。 | 未执行四应用加入表格/文档/知识库协作者验证；OAuth 备选未定。 |
 | V5 | S-2 冒烟及 `tests/bridge/` 模拟用例。 | 未执行 24 小时/断网/恢复与真实 3 秒验证；无备选采用决定。 |
 | V6 | 模型预算假设、用量模块及测试。 | 阻塞：缺一周真实 T-09 用量、费用和与估算的对照；未据实调整历史/资料/限额。 |
-| V7 | 流式解析和条件真实文件测试。 | 未执行完整 4 分片耗时/峰值内存测量；未据实调整批次或读法。 |
+| V7 | `spikes/v16-audit.mjs` 统计脚本；正式 `parseInventoryZip` 对 2026-12-11 四分片真实 ZIP 的本机复测。 | 本机完整解析 32,048 SKU、8,012 SKC，结构校验通过，耗时约 7.4 秒；该时间不是目标服务器测量。仍未测目标服务器峰值内存，V7 尚未完整验收。 |
 | V8 | F2 仅有断开的 Webhook，协议不兼容 F10 的 multipart，缺手动表单。 | 阻塞：缺真实 ZIP 在两入口的上传限额；无分片/共享目录备选决定。 |
 | V9 | [S-3 记录](spikes/S-3.md)：真实 Windows 登录环境中未经修改的旧脚本下载四类文件。 | 选择器与下载验证通过，无需备选；上传重定向到本机 mock，不是 F10 生产端到端验收。 |
 | V10 | `deploy/scripts/backup.sh` 仅本地归档。 | 未执行完整飞书云上传/限制试验、下载恢复与可选 Windows SSH 拉取；无降级方案决定。 |
 | V11 | 最终需求附录 A.6 有单个 SKU 口径差异，F3 走库存表。 | 未执行一周同窗口对照及原因核实；单一案例不是结论或用户确认。 |
 | V12 | 需求有日期差 2 天的样例事实，解析器能取表中日期。 | 阻塞：缺看板显示数据自身最新日期的现场核对；无备选。 |
 | V13 | M-11 缺失。 | 未执行真实 10 份文档、频率与长文支持测试；未启用每日缓存备选。 |
-| V14 | `deploy/README.md` 有 Ubuntu、Docker、Compose v2 版本摘要。 | 部分记录：无 F9-05 全套命令输出（含内存/磁盘），不计干净部署验收。 |
+| V14 | [H-03 / V14 只读复核](spikes/S-2.md)记录了目标主机的系统版本、Docker 和 Compose 版本、内存与磁盘。 | 已验证 Docker 29.1.3、Compose v2.40.3，无需安装备选；不计干净部署验收。 |
 | V15 | 最终需求附录 C 记录 14 天卡片限制；实现未闭环 24 小时过期。 | 未执行真实老卡更新或过期的验证；规格无备选。 |
-| V16 | 库存缺失值用例存在，附录 A 的整列事实涉及本地库存，不能替代必要字段统计。 | 未执行最新四分片按行和按 SKC 的缺失比例统计；未采用新品豁免。 |
+| V16 | `spikes/v16-audit.mjs` 按配置读取 13 个 `dataCompletenessFields`，对 2026-12-11 最新库存四分片流式统计；摘要和文件哈希见 `.tmp/P1-S3/logs/v16-result-2026-12-11.json`。 | 已执行该批输入统计：32,048 行中不完整 0 行（0%）；8,012 个 SKC 中不完整 0 个（0%）；13 个字段逐项均为 0 缺失。该批无需采用新品豁免，不推及其他批次。 |
 
 | 编号 | 人工前置 / 参考 | 当前状态 |
 |---|---|---|
 | H-01、H-02 | `deploy/README.md`、D-007 说明手动创建/审批和本地录入；还需模型凭证、两群与机器人。 | 部分记录；本地工具不证明测试应用已创建、审批通过或凭据有效；未核实群/告警实操，不留存凭据。 |
-| H-03、H-04、H-05 | 服务器完整环境检查、Windows 店小秘登录、阶段手机试用 3 天及资料/可选商品配置。 | H-03 有摘要，缺原始检查输出；H-04/H-05 未见完成证据。 |
+| H-03、H-04、H-05 | 服务器环境检查、Windows 店小秘登录、阶段手机试用 3 天及资料/可选商品配置。 | H-03 已通过 SSH 只读代采 F9-05 环境输出，见 [S-2 记录](spikes/S-2.md)；主机可见内存 3.3 GiB，低于 C-05 规格。H-04 的实际登录导出见 S-3；H-05 未见完成证据。 |
 | U-01、U-02、U-03、U-04 | 旧版补货、导入校验、Windows 导出及长连接为只读参考。 | F3 有固定旧版基线；F2 局部规则可比；无旧导出/旧卡片独立验收证据。 |
 | U-05、U-06、U-07、U-08、U-09 | 旧告警/备份做法、真实历史文件路径及明确排除/禁止项。 | 参考资料不是当前实现证据；真实文件用例见 F2/F3；不打开旧项目密钥文件、不搬不在范围的系统。 |
