@@ -1,0 +1,342 @@
+{
+  "name": "[F2] 手动导入",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "import-manual",
+        "formTitle": "手动导入经营数据",
+        "formDescription": "文件名必须以 店铺日汇总_ / 平台利润_ / 销量统计_ / 库存全量_ 之一开头；库存全量请先压成 ZIP 再上传（F2-01~F2-03）。",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "数据文件",
+              "fieldType": "file",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "来源",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "manual"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "binaryPropertyName": "data",
+          "appendAttribution": false
+        }
+      },
+      "id": "n-090",
+      "name": "手动上传表单",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.4,
+      "position": [200, 0],
+      "webhookId": "f2f2f001-0000-4000-8000-0000000000ab"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const P=[[\"库存全量_\",\"inventory\"],[\"店铺日汇总_\",\"shopDaily\"],[\"平台利润_\",\"platformProfit\"],[\"销量统计_\",\"salesStats\"]];\nconst A=P.map(([p])=>p).join(\"、\");\nreturn $input.all().map((item)=>{\n  const j=item.json??{}, b=Object.values(item.binary??{})[0];\n  const raw=b?.fileName??j.fileName??j.name??\"\";\n  const name=String(raw).trim().replace(/\\\\/g,\"/\").split(\"/\").pop()??\"\";\n  const src=(j.source??j.body?.source)===\"manual\"?\"manual\":\"auto\";\n  const m=/_(\\d{4})(\\d{2})(\\d{2})(?:_|\\.|$)/.exec(name);\n  const exportDate=m?`${m[1]}-${m[2]}-${m[3]}`:null;\n  let kind=\"unknown\", prefix=null;\n  for(const [p,k] of P) if(name.startsWith(p)&&(prefix===null||p.length>prefix.length)){kind=k;prefix=p;}\n  const zip=/\\.zip$/i.test(name);\n  const route=kind===\"unknown\"||(kind===\"inventory\"&&!zip)?\"invalid\":kind===\"inventory\"?\"inventory\":\"parse\";\n  const reason=!name?\"缺少文件名：请在文件名开头带上类型前缀\":name.startsWith(\".\")?`系统隐藏文件，已忽略：${name}`:kind===\"unknown\"?`文件名必须以 ${A} 之一开头，收到的是 ${name}`:kind===\"inventory\"&&!zip?`库存全量必须以 ZIP 上传，收到的是 ${name}`:null;\n  const contentBase64=String(b?.data??j.contentBase64??\"\");\n  const empty=b===undefined&&contentBase64===\"\";\n  return {json:{fileName:name,contentBase64,source:src,kind,prefix,exportDate,reason:empty?\"缺少 contentBase64 或上传内容为空\":reason,ok:!empty&&route!==\"invalid\",route:empty?\"invalid\":route}};\n});\n"
+      },
+      "id": "n-091",
+      "name": "整理上传",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 与 [F2] 导入 的“判断文件类型”同一份逻辑（F2-02）。\nconst source = $json.source === \"auto\" ? \"auto\" : \"manual\";\nreturn [{ json: { route: $json.route, kind: $json.kind, prefix: $json.prefix, exportDate: $json.exportDate, fileName: $json.fileName, contentBase64: $json.contentBase64, source, reason: $json.reason } }];"
+      },
+      "id": "n-092",
+      "name": "判断文件类型",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "string"
+          },
+          "conditions": [
+            {
+              "id": "c-093",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "inventory",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-093",
+      "name": "是库存 ZIP 吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/inventory/summarize",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ zipBase64: $json.contentBase64, fileName: $json.fileName, source: $json.source }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "n-094",
+      "name": "库存汇总",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, -80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/import/parse",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fileName: $json.fileName, contentBase64: $json.contentBase64, source: $json.source }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "n-095",
+      "name": "普通导入",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 80]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 与 [F2] 导入 的“整理拒收结果”同一份逻辑：认不出就拒收并回复原因（F2-02）。\nreturn [{ json: { text: `导入失败：${$json.fileName || \"（未知文件）\"}，${$json.reason || \"无法识别的文件\"}`, ok: false, skipped: false, fileName: $json.fileName, kind: $json.kind, source: $json.source, openId: String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim(), target: $json.fileName, route: $json.route } }];"
+      },
+      "id": "n-096",
+      "name": "整理拒收结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 与 [F2] 导入 的“组织导入结果”同一份逻辑（F2-20：手动导入也回一句结果）。\nconst file = $('判断文件类型').first().json;\nconst result = $input.first().json ?? {};\nconst issues = Array.isArray(result.issues) ? result.issues : [];\nconst ok = result.ok !== false;\nconst duplicate = issues.some((issue) => issue.code === 'duplicate_file');\nconst reason = file.reason ?? (issues.slice(0, 3).map((issue) => issue.message).join(\"；\") || \"未知原因\");\nconst text = duplicate\n  ? `导入跳过：${file.fileName}（${file.kind}），重复文件。`\n  : ok\n    ? `导入完成：${file.fileName}（${file.kind}，来源 ${file.source}），${result.rows ?? 0} 行，新增 ${result.created ?? 0}，覆盖 ${result.updated ?? 0}。`\n    : `导入失败：${file.fileName}（${file.kind}），${reason}`;\nreturn [{ json: { text, ok, skipped: duplicate, fileName: file.fileName, kind: file.kind, source: file.source, openId: String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim(), target: file.fileName, route: file.route } }];"
+      },
+      "id": "n-097",
+      "name": "组织导入结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "A",
+            "receiveId": "={{ $json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "={{ $json.text }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-098",
+      "name": "发导入通知",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1520, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "导入文件",
+            "target": "={{ $('组织导入结果').first().json.fileName }}",
+            "result": "={{ $('组织导入结果').first().json.ok ? '成功' : ($('组织导入结果').first().json.skipped ? '跳过' : '失败') }}",
+            "note": "={{ '手动导入；' + String($('组织导入结果').first().json.text).slice(0, 120) }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-099",
+      "name": "[子] 写导入日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1740, 0]
+    }
+  ],
+  "connections": {
+    "手动上传表单": {
+      "main": [
+        [
+          {
+            "node": "整理上传",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理上传": {
+      "main": [
+        [
+          {
+            "node": "判断文件类型",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判断文件类型": {
+      "main": [
+        [
+          {
+            "node": "是库存 ZIP 吗",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "整理拒收结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是库存 ZIP 吗": {
+      "main": [
+        [
+          {
+            "node": "库存汇总",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "普通导入",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "库存汇总": {
+      "main": [
+        [
+          {
+            "node": "组织导入结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "普通导入": {
+      "main": [
+        [
+          {
+            "node": "组织导入结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理拒收结果": {
+      "main": [
+        [
+          {
+            "node": "组织导入结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "组织导入结果": {
+      "main": [
+        [
+          {
+            "node": "发导入通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发导入通知": {
+      "main": [
+        [
+          {
+            "node": "[子] 写导入日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": true
+}
