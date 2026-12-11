@@ -64,7 +64,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $('接收确认参数').first().json;\nconst key = String(input.actionKey ?? `confirm-${Date.now()}`);\nconst card = {\n  config: { wide_screen_mode: true },\n  header: { title: { tag: \"plain_text\", content: String(input.title ?? \"请确认\") } },\n  elements: [\n    { tag: \"div\", text: { tag: \"lark_md\", content: String(input.detail ?? \"\") } },\n    { tag: \"action\", actions: [\n      { tag: \"button\", text: { tag: \"plain_text\", content: \"确认\" }, type: \"primary\", value: { key, choice: \"yes\" } },\n      { tag: \"button\", text: { tag: \"plain_text\", content: \"取消\" }, type: \"default\", value: { key, choice: \"no\" } },\n    ] },\n  ],\n};\nreturn [{ json: { key, card, receiveId: String(input.receiveId || String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim()), ttlMinutes: Number(input.ttlMinutes ?? 1440) } }];"
+        "jsCode": "const input = $('接收确认参数').first().json;\nconst key = String(input.actionKey ?? `confirm-${Date.now()}`);\nconst ttlMinutes = Number(input.ttlMinutes ?? 1440);\nconst expiresAt = new Date(Date.now() + ttlMinutes * 60000).toISOString();\nconst card = {\n  config: { wide_screen_mode: true },\n  header: { title: { tag: \"plain_text\", content: String(input.title ?? \"请确认\") } },\n  elements: [\n    { tag: \"div\", text: { tag: \"lark_md\", content: String(input.detail ?? \"\") } },\n    { tag: \"action\", actions: [\n      { tag: \"button\", text: { tag: \"plain_text\", content: \"确认\" }, type: \"primary\", value: { key, choice: \"yes\" } },\n      { tag: \"button\", text: { tag: \"plain_text\", content: \"取消\" }, type: \"default\", value: { key, choice: \"no\" } },\n    ] },\n  ],\n};\nreturn [{ json: { key, card, receiveId: String(input.receiveId || String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim()), expiresAt, ttlMinutes } }];"
       },
       "id": "n-034",
       "name": "拼确认卡片",
@@ -115,7 +115,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ key: `confirm.${$('拼确认卡片').first().json.key}`, value: { status: 'pending', at: new Date().toISOString() }, ttlSeconds: $('拼确认卡片').first().json.ttlMinutes * 60 }) }}",
+        "jsonBody": "={{ JSON.stringify({ key: `confirm.${$('拼确认卡片').first().json.key}`, value: { status: 'pending', at: new Date().toISOString(), expiresAt: $('拼确认卡片').first().json.expiresAt }, ttlSeconds: $('拼确认卡片').first().json.ttlMinutes * 60 + 3600 }) }}",
         "options": {
           "timeout": 20000
         }
@@ -198,5 +198,5 @@
     "executionOrder": "v1",
     "timezone": "Asia/Shanghai"
   },
-  "active": false
+  "active": true
 }

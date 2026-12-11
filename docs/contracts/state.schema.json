@@ -8,12 +8,15 @@
     "key": { "type": "string", "minLength": 1 },
     "value": {},
     "ttlSeconds": { "type": "integer", "minimum": 1 },
-    "expected": {}
+    "expected": {},
+    "prefix": { "type": "string", "minLength": 1 }
   },
   "definitions": {
     "get": { "required": ["key"] },
     "put": { "required": ["key", "value"] },
-    "delete": { "required": ["key"] }
+    "delete": { "required": ["key"] },
+    "putIfAbsent": { "required": ["key", "value"] },
+    "list": { "required": ["prefix"] }
   },
   "additionalProperties": false
 }

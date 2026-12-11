@@ -50,6 +50,76 @@
     },
     {
       "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put-if-absent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: `event.${$('接收桥接事件').first().json.body.eventId}`, value: { at: new Date().toISOString() }, ttlSeconds: 604800 }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-073",
+      "name": "事件去重",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// CAS 去重：只有第一次写入成功才继续（F6-05、E-23），并把 body 带下去\nconst result = $input.first().json;\nconst body = $(\"接收桥接事件\").first().json.body;\nreturn [{ json: { action: result.created === true ? \"go\" : \"skip\", body } }];"
+      },
+      "id": "n-074",
+      "name": "整理去重结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-075",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "go",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-076",
+      "name": "首次事件吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -75,7 +145,7 @@
       "name": "判断事件类型",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1080, 0]
+      "position": [1300, 0]
     },
     {
       "parameters": {
@@ -85,7 +155,77 @@
       "name": "整理确认参数",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1300, -200]
+      "position": [1520, -200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/get",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: `confirm.${$('整理确认参数').first().json.action?.value?.key ?? ''}` }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-077",
+      "name": "取确认状态",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1740, -200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 只接受 pending 且未过期的确认（M-07）\nconst state = $input.first().json;\nconst key = String($('整理确认参数').first().json.action?.value?.key ?? '');\nconst value = state.value ?? {};\nconst status = String(value.status ?? 'missing');\nconst expiresAt = value.expiresAt ? Date.parse(String(value.expiresAt)) : 0;\nconst action = status === 'pending' && expiresAt > Date.now() ? 'run' : 'skip';\nreturn [{ json: { key, action, status } }];"
+      },
+      "id": "n-078",
+      "name": "校验确认状态",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1960, -200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-079",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "run",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-080",
+      "name": "可执行确认吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2180, -200]
     },
     {
       "parameters": {
@@ -98,9 +238,9 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "action": "={{ $json.action }}",
-            "openId": "={{ $json.openId }}",
-            "appRole": "={{ $json.appRole }}"
+            "action": "={{ $('整理确认参数').first().json.action }}",
+            "openId": "={{ $('整理确认参数').first().json.openId }}",
+            "appRole": "={{ $('整理确认参数').first().json.appRole }}"
           }
         },
         "options": {
@@ -111,7 +251,7 @@
       "name": "[子] 确认结果",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1520, -200]
+      "position": [2400, -260]
     },
     {
       "parameters": {
@@ -138,7 +278,35 @@
       "name": "[子] 确认后处理",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1740, -200]
+      "position": [2620, -260]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "确认忽略",
+            "target": "={{ $('校验确认状态').first().json.key }}",
+            "result": "失败",
+            "note": "={{ `状态 ${$('校验确认状态').first().json.status}，未执行` }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-081",
+      "name": "[子] 写忽略日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2400, -100]
     },
     {
       "parameters": {
@@ -167,7 +335,7 @@
       "name": "只看文本消息",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1960, 120]
+      "position": [1520, 120]
     },
     {
       "parameters": {
@@ -196,7 +364,7 @@
       "name": "判断指令",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [2180, 120]
+      "position": [1740, 120]
     },
     {
       "parameters": {
@@ -206,7 +374,7 @@
       "name": "整理回复",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2400, 0]
+      "position": [1960, 0]
     },
     {
       "parameters": {
@@ -233,7 +401,7 @@
       "name": "[子] 发消息",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [2620, 0]
+      "position": [2180, 0]
     },
     {
       "parameters": {
@@ -261,7 +429,7 @@
       "name": "[子] 写日志（M-06）",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [2840, 0]
+      "position": [2400, 0]
     },
     {
       "parameters": {
@@ -288,11 +456,56 @@
       "name": "[子] F7 角色对话",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [3060, 200]
+      "position": [1960, 240]
     }
   ],
   "connections": {
+    "接收桥接事件": {
+      "main": [
+        [
+          {
+            "node": "校验共享口令",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "校验共享口令": {
+      "main": [
+        [
+          {
+            "node": "事件去重",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "事件去重": {
+      "main": [
+        [
+          {
+            "node": "整理去重结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理去重结果": {
+      "main": [
+        [
+          {
+            "node": "首次事件吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "首次事件吗": {
       "main": [
         [
           {
@@ -326,7 +539,47 @@
       "main": [
         [
           {
+            "node": "取确认状态",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取确认状态": {
+      "main": [
+        [
+          {
+            "node": "校验确认状态",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "校验确认状态": {
+      "main": [
+        [
+          {
+            "node": "可执行确认吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "可执行确认吗": {
+      "main": [
+        [
+          {
             "node": "[子] 确认结果",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "[子] 写忽略日志",
             "type": "main",
             "index": 0
           }
@@ -395,22 +648,11 @@
           }
         ]
       ]
-    },
-    "接收桥接事件": {
-      "main": [
-        [
-          {
-            "node": "校验共享口令",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
     "timezone": "Asia/Shanghai"
   },
-  "active": false
+  "active": true
 }

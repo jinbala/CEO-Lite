@@ -111,6 +111,16 @@ export const statePutSchema = z.object({
 
 export const stateDeleteSchema = z.object({ key: z.string().min(1) });
 
+/** 只在 key 不存在时写入（事件去重用，F6-05）。 */
+export const statePutIfAbsentSchema = z.object({
+  key: z.string().min(1),
+  value: jsonValue,
+  ttlSeconds: z.number().int().positive().optional(),
+});
+
+/** 按前缀列出未过期条目（确认过期扫描用，M-07）。 */
+export const stateListSchema = z.object({ prefix: z.string().min(1) });
+
 /** 契约文件的必填字段（与 docs/contracts/*.json 的 required 一致）。 */
 export const CONTRACT_REQUIRED: Record<string, string[]> = {
   'import-parse.schema.json': ['fileName', 'contentBase64', 'source'],
@@ -175,4 +185,6 @@ export const STATE_VARIANTS: Array<{ name: string; required: string[] }> = [
   { name: 'get', required: ['key'] },
   { name: 'put', required: ['key', 'value'] },
   { name: 'delete', required: ['key'] },
+  { name: 'putIfAbsent', required: ['key', 'value'] },
+  { name: 'list', required: ['prefix'] },
 ];

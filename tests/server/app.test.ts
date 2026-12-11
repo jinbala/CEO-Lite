@@ -125,6 +125,25 @@ class MemoryStore implements KvStore {
     await this.put(key, next, ttlSeconds);
     return true;
   }
+  async putIfAbsent<T>(key: string, value: T, ttlSeconds?: number): Promise<boolean> {
+    if (this.map.has(key)) {
+      return false;
+    }
+    this.events.push(`putIfAbsent:${key}`);
+    this.map.set(key, {
+      value,
+      expiresAt: typeof ttlSeconds === 'number' ? ttlSeconds : null,
+      updatedAt: 0,
+    });
+    return true;
+  }
+  async list<T>(
+    prefix: string,
+  ): Promise<Array<{ key: string; value: T; expiresAt: number | null }>> {
+    return [...this.map.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, entry]) => ({ key, value: entry.value as T, expiresAt: entry.expiresAt }));
+  }
   async sweep(): Promise<number> {
     return 0;
   }
@@ -643,6 +662,41 @@ describe('用量与状态', () => {
       );
       expect(conflict.status).toBe(409);
       expect(errorOf(conflict.body).code).toBe('conflict');
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('state/put-if-absent 只认第一次（事件去重）', async () => {
+    const harness = await start();
+    try {
+      const first = await harness.request(
+        '/state/put-if-absent',
+        post({ key: 'event.e1', value: { at: 'x' }, ttlSeconds: 600 }),
+      );
+      expect(first.status).toBe(200);
+      expect(first.body['created']).toBe(true);
+      const second = await harness.request(
+        '/state/put-if-absent',
+        post({ key: 'event.e1', value: { at: 'y' }, ttlSeconds: 600 }),
+      );
+      expect(second.body['created']).toBe(false);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('state/list 只返回前缀匹配的条目', async () => {
+    const harness = await start();
+    try {
+      await harness.request('/state/put', post({ key: 'confirm.a', value: { status: 'pending' } }));
+      await harness.request('/state/put', post({ key: 'confirm.b', value: { status: 'pending' } }));
+      await harness.request('/state/put', post({ key: 'other.c', value: { status: 'pending' } }));
+      const listed = await harness.request('/state/list', post({ prefix: 'confirm.' }));
+      expect(listed.status).toBe(200);
+      expect(listed.body['count']).toBe(2);
+      const keys = (listed.body['items'] as Array<{ key: string }>).map((item) => item.key).sort();
+      expect(keys).toEqual(['confirm.a', 'confirm.b']);
     } finally {
       await harness.close();
     }

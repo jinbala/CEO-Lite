@@ -15,6 +15,10 @@ export interface KvStore {
   delete(key: string): Promise<boolean>;
   /** 原子比较并交换：当前值等于 expected 时才写入 next；返回是否成功（F6-13a）。 */
   compareAndSwap<T>(key: string, expected: T, next: T, ttlSeconds?: number): Promise<boolean>;
+  /** 只在 key 不存在时写入；返回是否真的写入了（事件去重，F6-05）。 */
+  putIfAbsent<T>(key: string, value: T, ttlSeconds?: number): Promise<boolean>;
+  /** 按 key 前缀列出未过期条目（确认过期扫描，M-07）。 */
+  list<T>(prefix: string): Promise<Array<{ key: string; value: T; expiresAt: number | null }>>;
   sweep(): Promise<number>;
 }
 
@@ -143,6 +147,48 @@ export class FileKvStore implements KvStore {
       await this.writeEntry(key, next, ttlSeconds);
       return true;
     });
+  }
+
+  async putIfAbsent<T>(key: string, value: T, ttlSeconds?: number): Promise<boolean> {
+    return this.withLock(key, async () => {
+      const existing = await this.readEntry<T>(key);
+      if (existing !== null) {
+        return false;
+      }
+      await this.writeEntry(key, value, ttlSeconds);
+      return true;
+    });
+  }
+
+  async list<T>(
+    prefix: string,
+  ): Promise<Array<{ key: string; value: T; expiresAt: number | null }>> {
+    await this.ensureDirectory();
+    const entries = await import('node:fs/promises').then((fs) => fs.readdir(this.directory));
+    const out: Array<{ key: string; value: T; expiresAt: number | null }> = [];
+    for (const entry of entries) {
+      if (!entry.endsWith('.json')) {
+        continue;
+      }
+      try {
+        const text = await readFile(path.join(this.directory, entry), 'utf8');
+        const parsed = JSON.parse(text) as {
+          key?: string;
+          value: T;
+          expiresAt: number | null;
+        };
+        if (typeof parsed.key !== 'string' || !parsed.key.startsWith(prefix)) {
+          continue;
+        }
+        if (parsed.expiresAt !== null && parsed.expiresAt <= this.now()) {
+          continue;
+        }
+        out.push({ key: parsed.key, value: parsed.value, expiresAt: parsed.expiresAt });
+      } catch {
+        // 损坏文件跳过，留给人工排查。
+      }
+    }
+    return out;
   }
 
   async sweep(): Promise<number> {

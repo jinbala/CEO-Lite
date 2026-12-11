@@ -41,6 +41,8 @@ import {
   restockCalcSchema,
   stateDeleteSchema,
   stateGetSchema,
+  stateListSchema,
+  statePutIfAbsentSchema,
   statePutSchema,
   TABLE_KEYS,
   tableKeyForType,
@@ -670,6 +672,20 @@ export function createApp(deps: ServerDeps): App {
     return { key: input.key, deleted };
   }
 
+  /** 事件去重：只有第一次写入成功（F6-05、E-23）。 */
+  async function handleStatePutIfAbsent(raw: unknown): Promise<unknown> {
+    const input = parseWith(statePutIfAbsentSchema, raw);
+    const created = await deps.store.putIfAbsent(input.key, input.value, input.ttlSeconds);
+    return { key: input.key, created };
+  }
+
+  /** 按前缀列未过期条目（确认过期扫描，M-07）。 */
+  async function handleStateList(raw: unknown): Promise<unknown> {
+    const input = parseWith(stateListSchema, raw);
+    const items = await deps.store.list(input.prefix);
+    return { prefix: input.prefix, count: items.length, items };
+  }
+
   async function healthBody(): Promise<unknown> {
     const snapshot = await deps.store.get<string>(SNAPSHOT_KEY);
     return {
@@ -707,6 +723,10 @@ export function createApp(deps: ServerDeps): App {
         return handleStatePut(await jsonBody(request));
       case 'POST /state/delete':
         return handleStateDelete(await jsonBody(request));
+      case 'POST /state/put-if-absent':
+        return handleStatePutIfAbsent(await jsonBody(request));
+      case 'POST /state/list':
+        return handleStateList(await jsonBody(request));
       default:
         throw new AppError('not_found', `没有这个接口：${key}`);
     }
