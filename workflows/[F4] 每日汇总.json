@@ -20,6 +20,16 @@
     },
     {
       "parameters": {
+        "jsCode": "const yesterday = $now.setZone('Asia/Shanghai').minus({ days: 1 }).toFormat('yyyy-MM-dd');\nconst ownerS = String($env.OWNER_OPEN_ID_S ?? '').trim();\nconst ownerA = String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim();\nconst openId = ownerS !== '' ? ownerS : ownerA;\nlet fallbackNote = '';\nif (ownerS === '') {\n  fallbackNote = ownerA !== '' ? '未配置 OWNER_OPEN_ID_S，已回退到 A 的单聊接收人' : '未配置 OWNER_OPEN_ID_S 与 OWNER_OPEN_IDS';\n}\nreturn [{ json: { yesterday, openId, fallbackNote, app: 'S' } }];"
+      },
+      "id": "n-092",
+      "name": "准备参数",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "={{ $env.COMPUTE_BASE_URL }}/bitable/read",
         "sendHeaders": true,
@@ -33,26 +43,26 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ table: \"activity_log\" }) }}",
+        "jsonBody": "={{ JSON.stringify({ table: 'activity_log' }) }}",
         "options": {
           "timeout": 60000
         }
       },
-      "id": "n-092",
+      "id": "n-093",
       "name": "读活动日志",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [420, 0]
+      "position": [640, 0]
     },
     {
       "parameters": {
-        "jsCode": "const rows = $input.first().json.records ?? [];\nconst yesterday = $now.setZone(\"Asia/Shanghai\").minus({ days: 1 }).toFormat(\"yyyy-MM-dd\");\nconst ofDay = rows.filter((row) => String(row.fields?.[\"时间\"] ?? \"\").slice(0, 10) === yesterday);\nconst count = (value) => ofDay.filter((row) => String(row.fields?.[\"结果\"] ?? \"\") === value).length;\nconst byRole = {};\nfor (const row of ofDay) {\n  const role = String(row.fields?.[\"角色\"] ?? \"未知\");\n  byRole[role] = (byRole[role] ?? 0) + 1;\n}\nconst roleText = Object.entries(byRole).map(([role, n]) => `${role} ${n}`).join(\"｜\") || \"无\";\nconst text = [\n  `每日汇总 ${yesterday}`,\n  `活动 ${ofDay.length} 条：成功 ${count(\"成功\")}｜失败 ${count(\"失败\")}｜待确认 ${count(\"待确认\")}`,\n  `角色分布：${roleText}`,\n].join(\"\\n\");\nreturn [{ json: { text, day: yesterday, openId: String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim() } }];"
+        "jsCode": "const rows = $input.first().json.records ?? [];\nconst prep = $('准备参数').first().json;\nconst ofDay = rows.filter((row) => String(row.fields?.['时间'] ?? '').slice(0, 10) === prep.yesterday);\nconst resultOf = (row) => String(row.fields?.['结果'] ?? '');\nconst success = ofDay.filter((row) => resultOf(row) === '成功').length;\nconst failed = ofDay.filter((row) => resultOf(row) === '失败').length;\nconst pending = ofDay.filter((row) => resultOf(row) === '待确认').length;\nconst byRole = new Map();\nfor (const row of ofDay) {\n  const role = String(row.fields?.['角色'] ?? '未知');\n  const entry = byRole.get(role) ?? { total: 0, failed: 0 };\n  entry.total += 1;\n  if (resultOf(row) === '失败') entry.failed += 1;\n  byRole.set(role, entry);\n}\nconst roleText = [...byRole.entries()]\n  .sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0))\n  .map(([role, entry]) => `${role} 动作 ${entry.total} 条｜失败 ${entry.failed} 条`)\n  .join('；');\nconst lines = [\n  `每日汇总 ${prep.yesterday}（系统心跳）`,\n  `昨日动作 ${ofDay.length} 条：成功 ${success}｜失败 ${failed}｜待确认 ${pending}`,\n  `各角色：${roleText || '无'}`,\n];\nif (prep.fallbackNote !== '') lines.push(`注意：${prep.fallbackNote}`);\nconst text = lines.join(String.fromCharCode(10));\nreturn [{ json: { text, note: text.slice(0, 200), day: prep.yesterday, openId: prep.openId, app: prep.app, fallbackNote: prep.fallbackNote, total: ofDay.length, failed } }];"
       },
-      "id": "n-093",
+      "id": "n-094",
       "name": "统计昨日",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [640, 0]
+      "position": [860, 0]
     },
     {
       "parameters": {
@@ -65,7 +75,7 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "A",
+            "app": "={{ $json.app }}",
             "receiveId": "={{ $json.openId }}",
             "receiveIdType": "open_id",
             "text": "={{ $json.text }}"
@@ -75,11 +85,11 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-094",
+      "id": "n-095",
       "name": "发汇总",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [860, 0]
+      "position": [1080, 0]
     },
     {
       "parameters": {
@@ -96,64 +106,87 @@
             "action": "每日汇总",
             "target": "={{ $('统计昨日').first().json.day }}",
             "result": "成功",
-            "note": "={{ String($('统计昨日').first().json.text).slice(0, 120) }}"
+            "note": "={{ $('统计昨日').first().json.note }}"
           }
         },
         "options": {
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-095",
+      "id": "n-096",
       "name": "[子] 写汇总日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1080, 0]
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {},
+      "id": "n-097",
+      "name": "执行失败时",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [200, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const error = $input.first().json;\nconst message = String(error.execution?.error?.message ?? error.message ?? '执行失败');\nreturn [{ json: { role: '系统', action: '每日汇总', target: String(error.workflow?.name ?? '未知工作流'), result: '失败', note: message.slice(0, 120) } }];"
+      },
+      "id": "n-098",
+      "name": "整理失败",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 240]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "={{ $json.role }}",
+            "action": "={{ $json.action }}",
+            "target": "={{ $json.target }}",
+            "result": "={{ $json.result }}",
+            "note": "={{ $json.note }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-099",
+      "name": "[子] 写失败日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [640, 240]
     }
   ],
   "connections": {
+    "每天 07:00 汇总": {
+      "main": [[{ "node": "准备参数", "type": "main", "index": 0 }]]
+    },
+    "准备参数": {
+      "main": [[{ "node": "读活动日志", "type": "main", "index": 0 }]]
+    },
     "读活动日志": {
-      "main": [
-        [
-          {
-            "node": "统计昨日",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "统计昨日", "type": "main", "index": 0 }]]
     },
     "统计昨日": {
-      "main": [
-        [
-          {
-            "node": "发汇总",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "发汇总", "type": "main", "index": 0 }]]
     },
     "发汇总": {
-      "main": [
-        [
-          {
-            "node": "[子] 写汇总日志",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "[子] 写汇总日志", "type": "main", "index": 0 }]]
     },
-    "每天 07:00 汇总": {
-      "main": [
-        [
-          {
-            "node": "读活动日志",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "执行失败时": {
+      "main": [[{ "node": "整理失败", "type": "main", "index": 0 }]]
+    },
+    "整理失败": {
+      "main": [[{ "node": "[子] 写失败日志", "type": "main", "index": 0 }]]
     }
   },
   "settings": {
