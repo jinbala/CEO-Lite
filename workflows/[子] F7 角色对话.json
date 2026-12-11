@@ -109,8 +109,8 @@
             "role": "={{ $('选角色提示词').first().json.role }}",
             "action": "回复对话",
             "target": "={{ $('选角色提示词').first().json.openId }}",
-            "result": "={{ $json.allowed === false ? '失败' : '成功' }}",
-            "note": "={{ String($json.text).slice(0, 80) }}"
+            "result": "={{ $('调模型').first().json.allowed === false ? '失败' : '成功' }}",
+            "note": "={{ String($('调模型').first().json.text).slice(0, 80) }}"
           }
         },
         "options": {

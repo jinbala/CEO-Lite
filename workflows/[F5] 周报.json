@@ -102,7 +102,7 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "S",
+            "app": "A",
             "receiveId": "={{ String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim() }}",
             "receiveIdType": "open_id",
             "text": "={{ $json.text }}"

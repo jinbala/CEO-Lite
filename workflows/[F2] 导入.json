@@ -150,7 +150,7 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "S",
+            "app": "A",
             "receiveId": "={{ $json.openId }}",
             "receiveIdType": "open_id",
             "text": "={{ $json.text }}"
