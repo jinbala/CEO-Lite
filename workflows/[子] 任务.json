@@ -33,6 +33,30 @@
             {
               "name": "app",
               "type": "string"
+            },
+            {
+              "name": "sourceEventId",
+              "type": "string"
+            },
+            {
+              "name": "priority",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            },
+            {
+              "name": "ownerOpenId",
+              "type": "string"
+            },
+            {
+              "name": "pageSize",
+              "type": "number"
+            },
+            {
+              "name": "pageToken",
+              "type": "string"
             }
           ]
         }
@@ -42,6 +66,127 @@
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input=$input.first().json, action=String(input.action??'create'), listGuid=String($env.TASK_LIST_GUID??'').trim();\nconst sourceEventId=String(input.sourceEventId??'').trim(), idempotencyKey=action==='create'&&sourceEventId!==''?`task.create.${sourceEventId}`:'';\nconst base='https://open.feishu.cn/open-apis/task/v2', prios=['高','中','低'];\nconst pick=(v,s)=>{const t=String(s??'').trim(),g=String(v??'').trim(),m=t.match(/^【(高|中|低)】/);if(prios.includes(g))return{priority:g,title:t};if(m)return{priority:m[1],title:t.slice(m[0].length).trim()};return{priority:'中',title:t};};\nconst ensureSource=(d,s)=>{const t=String(d??''),lines=t.split(/\\r?\\n/),first=String(lines[0]??''),p=['手动','助理','系统'].includes(String(s??''))?String(s):'手动';return /^来源：(手动|助理|系统)\\s*$/.test(first)?t:[`来源：${p}`,...lines].join('\\n');};\nconst ts=(v)=>{if(v===undefined||v===null||v==='')return null;if(typeof v==='number'&&Number.isFinite(v))return String(Math.trunc(v));const ms=Date.parse(String(v));return Number.isFinite(ms)?String(ms):null;};\nif(!listGuid)throw new Error('缺少 TASK_LIST_GUID 配置');\nif(action==='complete'&&!String(input.taskGuid??'').trim())throw new Error('完成任务需要 taskGuid');\nconst n=pick(input.priority,input.summary), common={action,idempotencyKey,sourceEventId,app:String(input.app??'B')};\nif(action==='complete'){const g=String(input.taskGuid).trim();return[{json:{...common,method:'PATCH',url:`${base}/tasks/${g}`,body:{task:{completed_at:String(Date.now())},update_fields:['completed_at']}}}];}\nif(action==='query'){const g=String(input.taskGuid??'').trim(),ps=Math.min(Math.max(Number(input.pageSize??50),1),100),tk=String(input.pageToken??'').trim(),tp=tk===''?'':`&page_token=${encodeURIComponent(tk)}`;return[{json:{...common,method:'GET',url:g?`${base}/tasks/${g}`:`${base}/tasklists/${listGuid}/tasks?page_size=${ps}&completed=false${tp}`,body:null}}];}\nconst due=ts(input.due), raw=input.remindMinutes, remind=raw===undefined||raw===null||raw===''?30:Number(raw), owner=String(input.ownerOpenId??$env.OWNER_OPEN_IDS??'').split(',')[0].trim();\nconst task={summary:`【${n.priority}】${n.title.replace(/^【(高|中|低)】/,'').trim()}`,description:ensureSource(input.description,input.source),tasklists:[{tasklist_guid:listGuid}]};\nif(owner!=='')task.members=[{id:owner,type:'user',role:'assignee'}];\nif(sourceEventId!=='')task.client_token=sourceEventId;\nif(due!==null){task.due={timestamp:due,is_all_day:false};task.reminders=[{relative_fire_minute:Number.isFinite(remind)?remind:30}];}\nreturn[{json:{...common,method:'POST',url:`${base}/tasks`,body:task}}];\n"
+      },
+      "id": "n-012",
+      "name": "归一任务",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-013",
+              "leftValue": "={{ $json.idempotencyKey }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-013",
+      "name": "需要幂等检查吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put-if-absent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: $json.idempotencyKey, value: { at: new Date().toISOString(), action: 'create' }, ttlSeconds: 604800 }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-014",
+      "name": "记录幂等键",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, -120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $input.first().json;\nconst prepared = $('归一任务').first().json;\nreturn [{ json: { ...prepared, duplicate: state.created === false, idempotencyChecked: state.created === true } }];"
+      },
+      "id": "n-015",
+      "name": "判断幂等结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, -120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-016",
+              "leftValue": "={{ $json.duplicate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-016",
+      "name": "首次创建吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1300, -120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prepared = $('判断幂等结果').first().json;\nreturn [{ json: { ok: true, skipped: true, reason: 'duplicate-source-event', action: prepared.action, sourceEventId: prepared.sourceEventId, tasks: [] } }];"
+      },
+      "id": "n-017",
+      "name": "跳过重复",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1520, -240]
     },
     {
       "parameters": {
@@ -60,21 +205,11 @@
           "timeout": 20000
         }
       },
-      "id": "n-012",
+      "id": "n-018",
       "name": "取应用令牌",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [420, 0]
-    },
-    {
-      "parameters": {
-        "jsCode": "const input = $('接收任务参数').first().json;\nconst owner = String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim();\nconst base = \"https://open.feishu.cn/open-apis/task/v2\";\nconst action = String(input.action ?? \"create\");\nif (action === \"complete\") {\n  return [{ json: { action, method: \"PATCH\", url: `${base}/tasks/${input.taskGuid}`, body: { task: { completed_at: String(Date.now()) }, update_fields: [\"completed_at\"] } } }];\n}\nif (action === \"query\") {\n  return [{ json: { action, method: \"GET\", url: `${base}/tasks?page_size=50&completed=false`, body: null } }];\n}\nconst due = input.due ? String(input.due) : String(Date.now() + 86400000);\nreturn [{ json: { action, method: \"POST\", url: `${base}/tasks`, body: {\n  summary: String(input.summary ?? \"\"),\n  description: String(input.description ?? \"\"),\n  due: { timestamp: due, is_all_day: false },\n  reminders: [{ relative_fire_minute: Number(input.remindMinutes ?? 30) }],\n  members: [{ id: owner, type: \"user\", role: \"assignee\" }],\n} } }];"
-      },
-      "id": "n-013",
-      "name": "整理请求",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [640, 0]
+      "position": [1520, 0]
     },
     {
       "parameters": {
@@ -86,8 +221,8 @@
           },
           "conditions": [
             {
-              "id": "c-014",
-              "leftValue": "={{ $json.method }}",
+              "id": "c-019",
+              "leftValue": "={{ $('归一任务').first().json.method }}",
               "rightValue": "GET",
               "operator": {
                 "type": "string",
@@ -99,16 +234,16 @@
         },
         "options": {}
       },
-      "id": "n-015",
+      "id": "n-019",
       "name": "是查询吗",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [860, 0]
+      "position": [1740, 0]
     },
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ $json.url }}",
+        "url": "={{ $('归一任务').first().json.url }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -119,65 +254,225 @@
           ]
         },
         "options": {
-          "timeout": 20000
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
       },
-      "id": "n-016",
+      "id": "n-020",
       "name": "查询任务",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1080, 0]
+      "position": [1960, -100],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 1000
     },
     {
       "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
+        "method": "={{ $('归一任务').first().json.method }}",
+        "url": "={{ $('归一任务').first().json.url }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "authorization",
               "value": "=Bearer {{ $('取应用令牌').first().json.token }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json; charset=utf-8"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "jsonBody": "={{ JSON.stringify($('归一任务').first().json.body ?? {}) }}",
         "options": {
-          "timeout": 20000
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
       },
-      "id": "n-017",
+      "id": "n-021",
       "name": "调用任务接口",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1300, 0]
+      "position": [1960, 120],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 1000
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json;\nconst action = $(\"接收任务参数\").first().json.action ?? \"create\";\nconst raw = body.data?.items ?? (body.data?.task ? [body.data.task] : []);\nconst tasks = raw.map((task) => ({\n  guid: task.guid,\n  summary: task.summary,\n  completed: String(task.completed_at ?? \"0\") !== \"0\",\n  due: task.due?.timestamp ?? \"\",\n}));\nreturn [{ json: { ok: body.code === 0, action, count: tasks.length, tasks, msg: body.msg ?? \"\" } }];"
+        "jsCode": "const body = $input.first().json;\nconst prepared = $('归一任务').first().json;\nconst data = body.data ?? {};\nconst raw = data.items ?? (data.task ? [data.task] : []);\nconst tasks = raw.map((task) => ({\n  guid: task.guid,\n  summary: task.summary,\n  completed: String(task.completed_at ?? '0') !== '0',\n  due: task.due?.timestamp ?? '',\n  source: String(task.description ?? '').split(/\\r?\\n/)[0] ?? '',\n}));\nconst ok = body.code === 0;\nreturn [{ json: { ok, cleanup: !ok && prepared.idempotencyKey !== '', action: prepared.action, count: tasks.length, tasks, nextPageToken: data.page_token ?? '', hasMore: data.has_more === true, msg: body.msg ?? '', idempotencyKey: prepared.idempotencyKey } }];"
       },
-      "id": "n-018",
+      "id": "n-022",
       "name": "整理结果",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1520, 0]
+      "position": [2180, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-023",
+              "leftValue": "={{ $json.cleanup }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-023",
+      "name": "需要清理幂等键吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2400, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/delete",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: $json.idempotencyKey }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-024",
+      "name": "清理幂等键",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2620, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $('整理结果').first().json;\nreturn [{ json: { ...result, cleanup: false, reason: 'task-api-failed' } }];"
+      },
+      "id": "n-025",
+      "name": "失败结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2840, 120]
     }
   ],
   "connections": {
-    "取应用令牌": {
+    "接收任务参数": {
       "main": [
         [
           {
-            "node": "整理请求",
+            "node": "归一任务",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "整理请求": {
+    "归一任务": {
+      "main": [
+        [
+          {
+            "node": "需要幂等检查吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "需要幂等检查吗": {
+      "main": [
+        [
+          {
+            "node": "记录幂等键",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "取应用令牌",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "记录幂等键": {
+      "main": [
+        [
+          {
+            "node": "判断幂等结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判断幂等结果": {
+      "main": [
+        [
+          {
+            "node": "首次创建吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "首次创建吗": {
+      "main": [
+        [
+          {
+            "node": "取应用令牌",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "跳过重复",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取应用令牌": {
       "main": [
         [
           {
@@ -228,11 +523,35 @@
         ]
       ]
     },
-    "接收任务参数": {
+    "整理结果": {
       "main": [
         [
           {
-            "node": "取应用令牌",
+            "node": "需要清理幂等键吗",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "需要清理幂等键吗": {
+      "main": [
+        [
+          {
+            "node": "清理幂等键",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "清理幂等键": {
+      "main": [
+        [
+          {
+            "node": "失败结果",
             "type": "main",
             "index": 0
           }
