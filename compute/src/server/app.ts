@@ -22,6 +22,7 @@ import type {
   ValidationReport,
 } from '../core/types.js';
 import { parseImportFile } from '../modules/import/index.js';
+import { shouldOverwrite } from '../modules/import/protect.js';
 import { type InventoryParseResult, parseInventoryZip } from '../modules/inventory/index.js';
 import { calculateRestock, paramsFromRows } from '../modules/restock/index.js';
 import { evaluateUsage, type UsageKind, type UsageState } from '../modules/usage/index.js';
@@ -327,12 +328,39 @@ export function createApp(deps: ServerDeps): App {
     const client = deps.bitableFor(tableId);
     // G-10/EP-F2-09：普通导入覆盖前先保存旧表快照。
     await deps.snapshotStore.save('T-04', await client.readAll(tableId));
-    const { created, updated } = await client.upsert(
-      tableId,
-      rowsToColumns(parsed.rows, spec.columns),
-      spec.uniqueKey.map((field) => columnOf(spec.columns, field)),
-    );
+    // F2-11：按唯一键记录已写入的导出日期，旧导出不得覆盖新导出。
+    const exportDatesKey = `import.exportDate.${parsed.typeId}`;
+    const exportDatesEntry = await deps.store.get<Record<string, string>>(exportDatesKey);
+    const exportDates = exportDatesEntry?.value ?? {};
+    const rowsToWrite = [];
+    let skippedByDate = 0;
+    for (const row of parsed.rows) {
+      const key = spec.uniqueKey
+        .map((field) => String((row as Record<string, unknown>)[field] ?? ''))
+        .join('|');
+      const existing = exportDates[key] ?? null;
+      if (!shouldOverwrite(existing, parsed.exportDate)) {
+        skippedByDate += 1;
+        continue;
+      }
+      rowsToWrite.push(row);
+      if (parsed.exportDate !== null) {
+        exportDates[key] = parsed.exportDate;
+      }
+    }
+    const { created, updated } =
+      rowsToWrite.length === 0
+        ? { created: 0, updated: 0 }
+        : await client.upsert(
+            tableId,
+            rowsToColumns(rowsToWrite, spec.columns),
+            spec.uniqueKey.map((field) => columnOf(spec.columns, field)),
+          );
+    if (rowsToWrite.length > 0) {
+      await deps.store.put(exportDatesKey, exportDates);
+    }
     await deps.store.put(duplicateKey, { hash: parsed.contentHash });
+    const skippedNote = skippedByDate > 0 ? `；已有更新数据，跳过 ${skippedByDate} 行` : '';
     await appendImportRecord(importLogId, {
       fileName: input.fileName,
       label: spec.label,
@@ -340,8 +368,8 @@ export function createApp(deps: ServerDeps): App {
       rows: parsed.rows.length,
       created,
       updated,
-      result: '成功',
-      note: `${spec.label}：${parsed.rows.length} 行，新增 ${created}，覆盖 ${updated}`,
+      result: rowsToWrite.length === 0 ? '跳过' : '成功',
+      note: `${spec.label}：${parsed.rows.length} 行，新增 ${created}，覆盖 ${updated}${skippedNote}`,
     });
     return {
       ok: true,
@@ -349,7 +377,12 @@ export function createApp(deps: ServerDeps): App {
       rows: parsed.rows.length,
       created,
       updated,
-      issues,
+      issues: [
+        ...issues,
+        ...(skippedByDate > 0
+          ? [{ code: 'stale_export', message: `已有更新数据，跳过 ${skippedByDate} 行` }]
+          : []),
+      ],
     };
   }
 
@@ -403,6 +436,25 @@ export function createApp(deps: ServerDeps): App {
     // G-10：先保存旧快照，再动表。
     await deps.snapshotStore.save('T-02', oldInventory);
     await deps.snapshotStore.save('T-03', oldFocus);
+    // F2-18：商品主数据里没有的 SKC 自动补一行（T-01）。
+    const masterId = tableIdFor(TABLE_KEYS.productMaster);
+    const masterClient = deps.bitableFor(masterId);
+    const masterRows = await masterClient.readAll(masterId);
+    const knownSkc = new Set(masterRows.map((row) => strField(row, 'SKC')));
+    const newMaster = new Map<string, Record<string, FieldValue | undefined>>();
+    for (const aggregate of result.aggregates) {
+      if (knownSkc.has(aggregate.skc) || newMaster.has(aggregate.skc)) {
+        continue;
+      }
+      newMaster.set(aggregate.skc, {
+        SKC: aggregate.skc,
+        SKC货号: aggregate.skcCode ?? '',
+        产品名称: aggregate.productName ?? '',
+      });
+    }
+    if (newMaster.size > 0) {
+      await masterClient.batchCreate(masterId, [...newMaster.values()]);
+    }
     const now = deps.clock();
     const snapshotId = `snap-${now.getTime().toString(36)}`;
     // T-02/T-03 的列名用中文（第 5 节），与读回时 strField/numField 用的列名一致。
