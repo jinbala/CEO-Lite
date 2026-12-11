@@ -33,18 +33,8 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first().json;\nconst recovered = input.recovered === true;\nconst code = String(input.code ?? \"unknown\");\nconst title = String(input.title ?? \"异常\");\nconst detail = String(input.detail ?? \"\");\nconst text = (recovered ? \"已恢复：\" : \"告警：\") + title + (detail ? \"\\n\" + detail : \"\");\nreturn [{ json: { code, recovered, text, key: `alert.${code}`, webhook: String($env.ALERT_WEBHOOK_URL ?? \"\") } }];"
-      },
-      "id": "n-020",
-      "name": "准备告警",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [420, 0]
-    },
-    {
-      "parameters": {
         "method": "POST",
-        "url": "={{ $env.COMPUTE_BASE_URL }}/state/get",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/alert",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -56,7 +46,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ key: $json.key }) }}",
+        "jsonBody": "={{ JSON.stringify({ code: $json.code, title: $json.title, detail: $json.detail, recovered: $json.recovered === true }) }}",
         "options": {
           "timeout": 20000,
           "response": {
@@ -67,101 +57,10 @@
         }
       },
       "id": "n-021",
-      "name": "查告警状态",
+      "name": "调统一告警",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [640, 0]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose"
-          },
-          "conditions": [
-            {
-              "id": "c-022",
-              "leftValue": "={{ $json.error?.code ?? 'found' }}",
-              "rightValue": "not_found",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "n-023",
-      "name": "是否已在告警中",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [860, 0]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $json.webhook }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "content-type",
-              "value": "application/json; charset=utf-8"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ msg_type: \"text\", content: { text: $json.text } }) }}",
-        "options": {
-          "timeout": 20000,
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          }
-        }
-      },
-      "id": "n-024",
-      "name": "推送告警",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1080, 0]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "authorization",
-              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ key: $json.key, value: { at: new Date().toISOString() }, ttlSeconds: 21600 }) }}",
-        "options": {
-          "timeout": 20000,
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          }
-        }
-      },
-      "id": "n-025",
-      "name": "记告警状态",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1300, 0]
+      "position": [420, 0]
     },
     {
       "parameters": {
@@ -176,9 +75,9 @@
           "value": {
             "role": "系统",
             "action": "发送告警",
-            "target": "={{ $('准备告警').first().json.code }}",
-            "result": "成功",
-            "note": "={{ String($('准备告警').first().json.text).slice(0, 120) }}"
+            "target": "={{ $('接收告警参数').first().json.code }}",
+            "result": "={{ $json.sent === false && $json.duplicate === true ? '跳过' : '成功' }}",
+            "note": "={{ $json.duplicate === true ? '重复告警，已忽略' : ($('接收告警参数').first().json.recovered === true ? '已恢复' : '已发送单聊') }}"
           }
         },
         "options": {
@@ -189,235 +88,15 @@
       "name": "[子] 写告警日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1520, 0]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose"
-          },
-          "conditions": [
-            {
-              "id": "c-027",
-              "leftValue": "={{ $json.recovered }}",
-              "rightValue": "true",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "n-028",
-      "name": "是恢复消息吗",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [1740, 0]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.COMPUTE_BASE_URL }}/state/delete",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "authorization",
-              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ key: $json.key }) }}",
-        "options": {
-          "timeout": 20000,
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          }
-        }
-      },
-      "id": "n-029",
-      "name": "清告警状态",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1960, 0]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $json.webhook }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "content-type",
-              "value": "application/json; charset=utf-8"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ msg_type: \"text\", content: { text: $json.text } }) }}",
-        "options": {
-          "timeout": 20000,
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          }
-        }
-      },
-      "id": "n-030",
-      "name": "推送恢复",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [2180, 0]
-    },
-    {
-      "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "value": "",
-          "mode": "name",
-          "cachedResultName": "[子] 写日志"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "role": "系统",
-            "action": "恢复通知",
-            "target": "={{ $('准备告警').first().json.code }}",
-            "result": "成功",
-            "note": "={{ String($('准备告警').first().json.text).slice(0, 120) }}"
-          }
-        },
-        "options": {
-          "waitForSubWorkflow": true
-        }
-      },
-      "id": "n-031",
-      "name": "[子] 写恢复日志",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [2400, 0]
+      "position": [640, 0]
     }
   ],
   "connections": {
-    "准备告警": {
-      "main": [
-        [
-          {
-            "node": "查告警状态",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "查告警状态": {
-      "main": [
-        [
-          {
-            "node": "是否已在告警中",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "是否已在告警中": {
-      "main": [
-        [
-          {
-            "node": "推送告警",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "是恢复消息吗",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "推送告警": {
-      "main": [
-        [
-          {
-            "node": "记告警状态",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "记告警状态": {
-      "main": [
-        [
-          {
-            "node": "[子] 写告警日志",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "是恢复消息吗": {
-      "main": [
-        [
-          {
-            "node": "清告警状态",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
-    },
-    "清告警状态": {
-      "main": [
-        [
-          {
-            "node": "推送恢复",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "推送恢复": {
-      "main": [
-        [
-          {
-            "node": "[子] 写恢复日志",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "接收告警参数": {
-      "main": [
-        [
-          {
-            "node": "准备告警",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "调统一告警", "type": "main", "index": 0 }]]
+    },
+    "调统一告警": {
+      "main": [[{ "node": "[子] 写告警日志", "type": "main", "index": 0 }]]
     }
   },
   "settings": {
