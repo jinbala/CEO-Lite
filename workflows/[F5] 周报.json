@@ -20,7 +20,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const now = $now.setZone(\"Asia/Shanghai\");\nconst monday = now.minus({ weeks: 1 }).startOf(\"week\");\nconst sunday = monday.plus({ days: 6 });\nreturn [{ json: { from: monday.toFormat(\"yyyy-MM-dd\"), to: sunday.toFormat(\"yyyy-MM-dd\") } }];"
+        "jsCode": "const now = $now.setZone('Asia/Shanghai');\nconst monday = now.minus({ weeks: 1 }).startOf('week');\nconst sunday = monday.plus({ days: 6 });\nconst ownerS = String($env.OWNER_OPEN_ID_S ?? '').trim();\nconst ownerA = String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim();\nconst openId = ownerS !== '' ? ownerS : ownerA;\nlet fallbackNote = '';\nif (ownerS === '') fallbackNote = ownerA !== '' ? '未配置 OWNER_OPEN_ID_S，已回退到 A 的单聊接收人' : '未配置 OWNER_OPEN_ID_S 与 OWNER_OPEN_IDS';\nreturn [{ json: { from: monday.toFormat('yyyy-MM-dd'), to: sunday.toFormat('yyyy-MM-dd'), openId, fallbackNote } }];"
       },
       "id": "n-097",
       "name": "算上周区间",
@@ -56,40 +56,75 @@
     },
     {
       "parameters": {
-        "jsCode": "const numbers = $input.first().json;\nconst range = $(\"算上周区间\").first().json;\nconst shop = numbers.shop ?? {};\nconst lines = [\n  `周报 ${range.from} ~ ${range.to}`,\n  `订单量 ${shop.orders ?? \"本周无数据\"}｜付款 ${shop.paidAmount ?? \"-\"}｜退款 ${shop.refundAmount ?? \"-\"}` ,\n  `活动：完成 ${numbers.tasks?.completed ?? 0}，未完成 ${numbers.tasks?.open ?? 0}` ,\n];\nreturn [{ json: {\n  system: \"你是秘书助理。把给定的周报数字写成 5 句话以内的中文摘要，不要编造数字，不要加标题。\",\n  user: lines.join(\"\\n\"),\n  kind: \"weekly\",\n  range,\n} }];"
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/bitable/read",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ table: 'activity_log' }) }}",
+        "options": {
+          "timeout": 60000
+        }
       },
       "id": "n-099",
-      "name": "组织周报",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "读本周活动",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [860, 0]
     },
     {
       "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "value": "",
-          "mode": "name",
-          "cachedResultName": "[子] 模型调用"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "system": "={{ $json.system }}",
-            "user": "={{ $json.user }}",
-            "kind": "weekly",
-            "maxTokens": 500
-          }
-        },
-        "options": {
-          "waitForSubWorkflow": true
-        }
+        "jsCode": "const numbers = $('取周报数字').first().json;\nconst range = $('算上周区间').first().json;\nconst records = $input.first().json.records ?? [];\nconst inRange = (date) => date >= range.from && date <= range.to;\nconst activity = records\n  .map((row) => ({\n    date: String(row.fields?.['时间'] ?? '').slice(0, 10),\n    role: String(row.fields?.['角色'] ?? '未知'),\n    action: String(row.fields?.['动作'] ?? ''),\n    result: String(row.fields?.['结果'] ?? ''),\n  }))\n  .filter((row) => inRange(row.date) && ['成功', '失败', '待确认'].includes(row.result));\nconst missing = Array.isArray(numbers.missing) ? numbers.missing : [];\nreturn [{ json: { numbers, activity, missing, range } }];"
       },
       "id": "n-100",
-      "name": "写周报摘要",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
+      "name": "组织文档请求",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/weekly/doc",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ numbers: $json.numbers, activity: $json.activity, missing: $json.missing }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "n-101",
+      "name": "生成周报文档",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const doc = $input.first().json;\nconst range = $('算上周区间').first().json;\nconst full = String(doc.text ?? '');\nconst summary = full.replace(/^#.*$/gm, '').replace(/\\s+/g, ' ').trim().slice(0, 300);\nconst url = String(doc.url ?? '');\nconst text = [\n  `周报 ${range.from} ~ ${range.to}`,\n  `文档：${url || '链接缺失'}`,\n  `摘要：${summary || '本周无数据'}`,\n].join(String.fromCharCode(10));\nconst fallbackNote = String(range.fallbackNote ?? '');\nconst note = [`${text}｜${url}`, fallbackNote].filter(Boolean).join('｜').slice(0, 200);\nreturn [{ json: { text, url, docToken: String(doc.docToken ?? ''), docText: full, openId: range.openId, from: range.from, to: range.to, fallbackNote, note } }];"
+      },
+      "id": "n-102",
+      "name": "组织推送",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1520, 0]
     },
     {
       "parameters": {
@@ -102,8 +137,8 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "A",
-            "receiveId": "={{ String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim() }}",
+            "app": "S",
+            "receiveId": "={{ $json.openId }}",
             "receiveIdType": "open_id",
             "text": "={{ $json.text }}"
           }
@@ -112,11 +147,11 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-101",
+      "id": "n-103",
       "name": "发周报",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1300, 0]
+      "position": [1740, 0]
     },
     {
       "parameters": {
@@ -133,16 +168,16 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ table: 'weekly_archive', rows: [{ '周起止日期': `${$('算上周区间').first().json.from}~${$('算上周区间').first().json.to}`, '文档链接': '', '摘要': $('写周报摘要').first().json.text, '周起始日': $('算上周区间').first().json.from }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ table: 'weekly_archive', rows: [{ '周起止日期': `${$('组织推送').first().json.from}~${$('组织推送').first().json.to}`, '文档链接': $('组织推送').first().json.url, '摘要': String($('组织推送').first().json.docText).slice(0, 1000), '周起始日': $('组织推送').first().json.from }] }) }}",
         "options": {
           "timeout": 30000
         }
       },
-      "id": "n-102",
+      "id": "n-104",
       "name": "归档周报",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1520, 0]
+      "position": [1960, 0]
     },
     {
       "parameters": {
@@ -157,99 +192,102 @@
           "value": {
             "role": "系统",
             "action": "发送周报",
-            "target": "={{ `${$('算上周区间').first().json.from}~${$('算上周区间').first().json.to}` }}",
-            "result": "={{ $('写周报摘要').first().json.allowed === false ? '失败' : '成功' }}",
-            "note": "={{ String($('写周报摘要').first().json.text).slice(0, 80) }}"
+            "target": "={{ `${$('组织推送').first().json.from}~${$('组织推送').first().json.to}` }}",
+            "result": "成功",
+            "note": "={{ $('组织推送').first().json.note }}",
+            "link": "={{ $('组织推送').first().json.url }}"
           }
         },
         "options": {
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-103",
+      "id": "n-105",
       "name": "[子] 写周报日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1740, 0]
+      "position": [2180, 0]
+    },
+    {
+      "parameters": {},
+      "id": "n-106",
+      "name": "执行失败时",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [200, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const error = $input.first().json;\nconst message = String(error.execution?.error?.message ?? error.message ?? '执行失败');\nreturn [{ json: { role: '系统', action: '发送周报', target: String(error.workflow?.name ?? '未知工作流'), result: '失败', note: message.slice(0, 120) } }];"
+      },
+      "id": "n-107",
+      "name": "整理失败",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 240]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "={{ $json.role }}",
+            "action": "={{ $json.action }}",
+            "target": "={{ $json.target }}",
+            "result": "={{ $json.result }}",
+            "note": "={{ $json.note }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-108",
+      "name": "[子] 写失败日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [640, 240]
     }
   ],
   "connections": {
+    "每周一 07:00": {
+      "main": [[{ "node": "算上周区间", "type": "main", "index": 0 }]]
+    },
     "算上周区间": {
-      "main": [
-        [
-          {
-            "node": "取周报数字",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "取周报数字", "type": "main", "index": 0 }]]
     },
     "取周报数字": {
-      "main": [
-        [
-          {
-            "node": "组织周报",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "读本周活动", "type": "main", "index": 0 }]]
     },
-    "组织周报": {
-      "main": [
-        [
-          {
-            "node": "写周报摘要",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "读本周活动": {
+      "main": [[{ "node": "组织文档请求", "type": "main", "index": 0 }]]
     },
-    "写周报摘要": {
-      "main": [
-        [
-          {
-            "node": "发周报",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "组织文档请求": {
+      "main": [[{ "node": "生成周报文档", "type": "main", "index": 0 }]]
+    },
+    "生成周报文档": {
+      "main": [[{ "node": "组织推送", "type": "main", "index": 0 }]]
+    },
+    "组织推送": {
+      "main": [[{ "node": "发周报", "type": "main", "index": 0 }]]
     },
     "发周报": {
-      "main": [
-        [
-          {
-            "node": "归档周报",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "归档周报", "type": "main", "index": 0 }]]
     },
     "归档周报": {
-      "main": [
-        [
-          {
-            "node": "[子] 写周报日志",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "[子] 写周报日志", "type": "main", "index": 0 }]]
     },
-    "每周一 07:00": {
-      "main": [
-        [
-          {
-            "node": "算上周区间",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "执行失败时": {
+      "main": [[{ "node": "整理失败", "type": "main", "index": 0 }]]
+    },
+    "整理失败": {
+      "main": [[{ "node": "[子] 写失败日志", "type": "main", "index": 0 }]]
     }
   },
   "settings": {
