@@ -170,6 +170,11 @@ export const docsReadSchema = z.object({
   maxChars: z.number().int().positive().max(200_000).optional(),
 });
 
+/** 模型调用前额度检查（F7-19、F7-20）。 */
+export const usageCheckSchema = z.object({
+  kind: z.enum(['chat', 'weekly', 'alert']),
+});
+
 /** 契约文件的必填字段（与 docs/contracts/*.json 的 required 一致）。 */
 export const CONTRACT_REQUIRED: Record<string, string[]> = {
   'import-parse.schema.json': ['fileName', 'contentBase64', 'source'],

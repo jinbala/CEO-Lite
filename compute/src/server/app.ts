@@ -26,6 +26,7 @@ import { shouldOverwrite } from '../modules/import/protect.js';
 import { type InventoryParseResult, parseInventoryZip } from '../modules/inventory/index.js';
 import { calculateRestock, paramsFromRows } from '../modules/restock/index.js';
 import { evaluateUsage, type UsageKind, type UsageState } from '../modules/usage/index.js';
+import { rollover } from '../modules/usage/limits.js';
 import { transitionConfirm } from '../modules/confirm/transition.js';
 import { buildCitations, isObsoleteTitle, truncateDocs } from '../modules/docs/select.js';
 import { authorize, buildRoleIndex } from '../modules/roles/permissions.js';
@@ -53,6 +54,7 @@ import {
   restockCalcSchema,
   roleAuthorizeSchema,
   roleQuerySchema,
+  usageCheckSchema,
   stateDeleteSchema,
   stateGetSchema,
   stateListSchema,
@@ -1005,6 +1007,29 @@ export function createApp(deps: ServerDeps): App {
     return executeRoleQuery(plan);
   }
 
+  async function handleUsageCheck(raw: unknown): Promise<unknown> {
+    const input = parseWith(usageCheckSchema, raw);
+    const entry = await deps.store.get<UsageState>(USAGE_STATE_KEY);
+    const state = rollover(
+      entry?.value ?? { day: '', dailyCount: 0, month: '', monthlyCost: 0 },
+      deps.clock(),
+    );
+    const chat = input.kind === 'chat';
+    const allowed =
+      !chat || (state.dailyCount < limits.dailyLimit && state.monthlyCost < limits.pauseBudget);
+    const reason = allowed
+      ? 'ok'
+      : state.dailyCount >= limits.dailyLimit
+        ? 'dailyLimit'
+        : 'monthlyBudget';
+    return {
+      allowed,
+      reason,
+      dailyCount: state.dailyCount,
+      monthCost: state.monthlyCost,
+    };
+  }
+
   async function healthBody(): Promise<unknown> {
     const snapshot = await deps.store.get<string>(SNAPSHOT_KEY);
     return {
@@ -1028,6 +1053,8 @@ export function createApp(deps: ServerDeps): App {
         return handleRestock(await jsonBody(request));
       case 'POST /weekly/numbers':
         return handleWeekly(await jsonBody(request));
+      case 'POST /usage/check':
+        return handleUsageCheck(await jsonBody(request));
       case 'POST /usage/record':
         return handleUsage(await jsonBody(request));
       case 'POST /bitable/read':
