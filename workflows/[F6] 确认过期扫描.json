@@ -4,11 +4,16 @@
     {
       "parameters": {
         "rule": {
-          "interval": [{ "field": "cronExpression", "expression": "*/15 * * * *" }]
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/10 * * * *"
+            }
+          ]
         }
       },
       "id": "n-101",
-      "name": "每 15 分钟",
+      "name": "每 10 分钟",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [200, 0]
@@ -20,13 +25,18 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ prefix: 'confirm.' }) }}",
-        "options": { "timeout": 15000 }
+        "options": {
+          "timeout": 15000
+        }
       },
       "id": "n-102",
       "name": "列出确认",
@@ -36,10 +46,10 @@
     },
     {
       "parameters": {
-        "jsCode": "// 找出 pending 且已过期的确认（M-07 过期扫描）\nconst items = $input.first().json.items ?? [];\nconst now = Date.now();\nconst expired = items.filter((item) => {\n  const value = item.value ?? {};\n  if (String(value.status ?? '') !== 'pending') return false;\n  const expiresAt = value.expiresAt ? Date.parse(String(value.expiresAt)) : 0;\n  return expiresAt > 0 && expiresAt <= now;\n});\nreturn [{ json: { count: expired.length, keys: expired.map((item) => item.key), action: expired.length > 0 ? 'notify' : 'skip' } }];"
+        "jsCode": "const items=$input.first().json.items??[], now=Date.now(), REMIND=2*60*60*1000, toExpire=[], toRemind=[];\nfor(const item of items){\n  const v=item.value??{}; if(String(v.status??'')!=='pending') continue;\n  const stateKey=String(item.key), cardKey=stateKey.startsWith('confirm.')?stateKey.slice(8):stateKey;\n  const exp=v.expiresAt?Date.parse(String(v.expiresAt)):NaN, expired=Number.isFinite(exp)&&exp<=now;\n  const base={stateKey,cardKey,value:v,messageId:String(v.messageId??''),title:String(v.action?.title??'确认请求'),detail:String(v.action?.detail??''),app:String(v.action?.app??'A'),openId:String(v.action?.receiveId??'')};\n  if(expired){toExpire.push(base);continue;}\n  const created=v.createdAt||v.at, at=created?Date.parse(String(created)):NaN;\n  const reminded=v.remindedAt!==undefined&&v.remindedAt!==null&&v.remindedAt!=='';\n  if(!reminded&&Number.isFinite(at)&&at+REMIND<=now){\n    const ttl=typeof item.expiresAt==='number'?Math.max(60,Math.ceil((item.expiresAt-now)/1000)):60;\n    toRemind.push({...base,ttlSeconds:ttl,remindedAt:new Date(now).toISOString()});\n  }\n}\nreturn [{json:{expireCount:toExpire.length,remindCount:toRemind.length,toExpire,toRemind}}];\n"
       },
       "id": "n-103",
-      "name": "挑出过期确认",
+      "name": "挑出待处理",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [640, 0]
@@ -47,13 +57,20 @@
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
           "conditions": [
             {
               "id": "c-104",
-              "leftValue": "={{ $json.action }}",
-              "rightValue": "notify",
-              "operator": { "type": "string", "operation": "equals" }
+              "leftValue": "={{ $json.expireCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
             }
           ],
           "combinator": "and"
@@ -68,10 +85,39 @@
     },
     {
       "parameters": {
-        "jsCode": "// 一条一个 key，后面的节点按条目逐个执行\nconst info = $('挑出过期确认').first().json;\nreturn info.keys.map((key) => ({ json: { key } }));"
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-111",
+              "leftValue": "={{ $json.remindCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-111",
+      "name": "有提醒要发吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [860, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('挑出待处理').first().json.toExpire.map((item) => ({ json: item }));"
       },
       "id": "n-106",
-      "name": "拆分过期确认",
+      "name": "拆分过期",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [1080, -80]
@@ -79,17 +125,27 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/confirm/transition",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ key: $json.key, value: { status: 'expired', at: new Date().toISOString() }, ttlSeconds: 86400 }) }}",
-        "options": { "timeout": 15000 }
+        "jsonBody": "={{ JSON.stringify({ key: $json.cardKey, expected: 'pending', next: 'expired', ttlSeconds: 86400 }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
       },
       "id": "n-107",
       "name": "标记已过期",
@@ -99,13 +155,70 @@
     },
     {
       "parameters": {
-        "jsCode": "const key = $('拆分过期确认').first().json.key;\nreturn [{ json: { text: `确认已过期，未执行：${key}`, key, openId: String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim() } }];"
+        "jsCode": "// 只有真正把 pending 改掉的这一次才通知（只通知一次）\nconst plans = $('拆分过期').all().map((item) => item.json);\nconst results = $input.all().map((item) => item.json ?? {});\nreturn results.map((result, index) => {\n  const plan = plans[index] ?? plans[0] ?? {};\n  return { json: { ...plan, transitioned: result.transitioned === true, resultStatus: String(result.status ?? '') } };\n});"
       },
-      "id": "n-108",
-      "name": "整理过期通知",
+      "id": "n-112",
+      "name": "整理转移结果",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [1520, -80]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-113",
+              "leftValue": "={{ $json.transitioned }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-113",
+      "name": "转移成功吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1740, -80]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 更新卡片"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $json.app }}",
+            "messageId": "={{ $json.messageId }}",
+            "status": "expired",
+            "title": "={{ $json.title }}",
+            "detail": "={{ $json.detail }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-114",
+      "name": "更新卡片已过期",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1960, -160]
     },
     {
       "parameters": {
@@ -118,19 +231,21 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "A",
-            "receiveId": "={{ $json.openId }}",
+            "app": "={{ $('转移成功吗').first().json.app }}",
+            "receiveId": "={{ $('转移成功吗').first().json.openId || String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim() }}",
             "receiveIdType": "open_id",
-            "text": "={{ $json.text }}"
+            "text": "=确认已过期，未执行：{{ $('转移成功吗').first().json.title }}"
           }
         },
-        "options": { "waitForSubWorkflow": true }
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
       "id": "n-109",
       "name": "发过期通知",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1740, -80]
+      "position": [2180, -160]
     },
     {
       "parameters": {
@@ -145,32 +260,308 @@
           "value": {
             "role": "系统",
             "action": "确认过期",
-            "target": "={{ $('整理过期通知').first().json.key }}",
+            "target": "={{ $('转移成功吗').first().json.cardKey }}",
             "result": "失败",
             "note": "已过期，未执行"
           }
         },
-        "options": { "waitForSubWorkflow": true }
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
       "id": "n-110",
       "name": "[子] 写过期日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1960, -80]
+      "position": [2400, -160]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('挑出待处理').first().json.toRemind.map((item) => ({ json: item }));"
+      },
+      "id": "n-115",
+      "name": "拆分提醒",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: $json.stateKey, expected: $json.value, value: { ...$json.value, remindedAt: $json.remindedAt }, ttlSeconds: $json.ttlSeconds }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-116",
+      "name": "写提醒标记",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "// CAS 冲突说明别人已经改过，直接跳过，不再提醒\nconst plans = $('拆分提醒').all().map((item) => item.json);\nconst results = $input.all().map((item) => item.json ?? {});\nreturn results.map((result, index) => {\n  const plan = plans[index] ?? plans[0] ?? {};\n  return { json: { ...plan, ok: result.ok === true } };\n});"
+      },
+      "id": "n-117",
+      "name": "整理提醒结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1520, 180]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-118",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-118",
+      "name": "提醒写入成功吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1740, 180]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $json.app }}",
+            "receiveId": "={{ $json.openId || String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim() }}",
+            "receiveIdType": "open_id",
+            "text": "=确认请求已发出 2 小时，仍待处理：{{ $json.title }}（编号 {{ $json.cardKey }}）"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-119",
+      "name": "发确认提醒",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1960, 180]
     }
   ],
   "connections": {
-    "每 15 分钟": { "main": [[{ "node": "列出确认", "type": "main", "index": 0 }]] },
-    "列出确认": { "main": [[{ "node": "挑出过期确认", "type": "main", "index": 0 }]] },
-    "挑出过期确认": { "main": [[{ "node": "有过期确认吗", "type": "main", "index": 0 }]] },
-    "有过期确认吗": {
-      "main": [[{ "node": "拆分过期确认", "type": "main", "index": 0 }], []]
+    "每 10 分钟": {
+      "main": [
+        [
+          {
+            "node": "列出确认",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "拆分过期确认": { "main": [[{ "node": "标记已过期", "type": "main", "index": 0 }]] },
-    "标记已过期": { "main": [[{ "node": "整理过期通知", "type": "main", "index": 0 }]] },
-    "整理过期通知": { "main": [[{ "node": "发过期通知", "type": "main", "index": 0 }]] },
-    "发过期通知": { "main": [[{ "node": "[子] 写过期日志", "type": "main", "index": 0 }]] }
+    "列出确认": {
+      "main": [
+        [
+          {
+            "node": "挑出待处理",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "挑出待处理": {
+      "main": [
+        [
+          {
+            "node": "有过期确认吗",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "有提醒要发吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有过期确认吗": {
+      "main": [
+        [
+          {
+            "node": "拆分过期",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "拆分过期": {
+      "main": [
+        [
+          {
+            "node": "标记已过期",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "标记已过期": {
+      "main": [
+        [
+          {
+            "node": "整理转移结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理转移结果": {
+      "main": [
+        [
+          {
+            "node": "转移成功吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "转移成功吗": {
+      "main": [
+        [
+          {
+            "node": "更新卡片已过期",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "更新卡片已过期": {
+      "main": [
+        [
+          {
+            "node": "发过期通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发过期通知": {
+      "main": [
+        [
+          {
+            "node": "[子] 写过期日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有提醒要发吗": {
+      "main": [
+        [
+          {
+            "node": "拆分提醒",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "拆分提醒": {
+      "main": [
+        [
+          {
+            "node": "写提醒标记",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "写提醒标记": {
+      "main": [
+        [
+          {
+            "node": "整理提醒结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理提醒结果": {
+      "main": [
+        [
+          {
+            "node": "提醒写入成功吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "提醒写入成功吗": {
+      "main": [
+        [
+          {
+            "node": "发确认提醒",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1", "timezone": "Asia/Shanghai" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
   "active": true
 }

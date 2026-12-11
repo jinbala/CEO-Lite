@@ -6,18 +6,14 @@
         "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
-            {
-              "name": "action",
-              "type": "object"
-            },
-            {
-              "name": "openId",
-              "type": "string"
-            },
-            {
-              "name": "appRole",
-              "type": "string"
-            }
+            { "name": "action", "type": "object" },
+            { "name": "openId", "type": "string" },
+            { "name": "appRole", "type": "string" },
+            { "name": "preResolved", "type": "boolean" },
+            { "name": "status", "type": "string" },
+            { "name": "messageId", "type": "string" },
+            { "name": "title", "type": "string" },
+            { "name": "detail", "type": "string" }
           ]
         }
       },
@@ -29,7 +25,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $('接收卡片回调').first().json;\nconst value = input.action?.value ?? {};\nconst key = String(value.key ?? \"\");\nconst choice = String(value.choice ?? \"no\");\nconst status = choice === \"yes\" ? \"approved\" : \"rejected\";\nreturn [{ json: { key, status, approved: status === \"approved\", app: input.appRole || \"A\", openId: String(input.openId ?? \"\"), reply: status === \"approved\" ? \"已确认，开始执行。\" : \"已取消。\" } }];"
+        "jsCode": "const input = $('接收卡片回调').first().json;\nconst value = input.action?.value ?? {};\nconst key = String(value.key ?? '');\nconst choice = String(value.choice ?? 'no');\nconst next = choice === 'yes' ? 'approved' : 'rejected';\nconst app = String(input.appRole || 'A');\nconst openId = String(input.openId ?? '');\nreturn [{ json: { key, choice, next, app, openId, stateKey: `confirm.${key}`, preResolved: input.preResolved === true, status: String(input.status ?? next), messageId: String(input.messageId ?? ''), title: String(input.title ?? '确认请求'), detail: String(input.detail ?? '') } }];"
       },
       "id": "n-039",
       "name": "解析选择",
@@ -40,28 +36,146 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/get",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            {
-              "name": "authorization",
-              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
-            }
+            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ key: `confirm.${$json.key}`, value: { status: $json.status, at: new Date().toISOString() }, ttlSeconds: 86400 }) }}",
+        "jsonBody": "={{ JSON.stringify({ key: $json.stateKey }) }}",
         "options": {
-          "timeout": 20000
+          "timeout": 15000,
+          "response": { "response": { "neverError": true } }
         }
       },
-      "id": "n-040",
-      "name": "记确认结果",
+      "id": "n-120",
+      "name": "取确认状态",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 先查状态：pending 且未过期才允许转移（F6-13a）\nconst input = $('解析选择').first().json;\nconst state = $input.first().json ?? {};\nconst found = state.found === true && state.value !== null && typeof state.value === 'object';\nconst value = found ? state.value : {};\nconst stored = String(value.status ?? 'missing');\nconst expiresAt = value.expiresAt ? Date.parse(String(value.expiresAt)) : Number.NaN;\nconst expired = stored === 'pending' && Number.isFinite(expiresAt) && expiresAt <= Date.now();\nconst action = stored === 'pending' ? (expired ? 'expire' : 'transition') : 'handled';\nconst next = action === 'expire' ? 'expired' : input.next;\nreturn [{ json: { key: input.key, stateKey: input.stateKey, next, action, stored, expired, app: input.app, openId: input.openId, messageId: String(value.messageId ?? ''), title: String(value.action?.title ?? '确认请求'), detail: String(value.action?.detail ?? '') } }];"
+      },
+      "id": "n-121",
+      "name": "判断状态",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "c-122",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "handled",
+              "operator": { "type": "string", "operation": "notEquals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-122",
+      "name": "需要转移吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const plan = $('判断状态').first().json;\nreturn [{ json: { app: plan.app, receiveId: plan.openId, text: '已处理' } }];"
+      },
+      "id": "n-123",
+      "name": "回执已处理",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/confirm/transition",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: $json.key, expected: 'pending', next: $json.next, ttlSeconds: 86400 }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "n-124",
+      "name": "调确认转移",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 转移成功才继续；transitioned=false 表示已被处理或不存在（F6-13）\nconst plans = $('判断状态').all().map((item) => item.json);\nconst results = $input.all().map((item) => item.json ?? {});\nreturn results.map((result, index) => {\n  const plan = plans[index] ?? plans[0] ?? {};\n  return { json: { ...plan, transitioned: result.transitioned === true, resultStatus: String(result.status ?? '') } };\n});"
+      },
+      "id": "n-125",
+      "name": "整理转移结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1520, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "c-126",
+              "leftValue": "={{ $json.transitioned }}",
+              "rightValue": "",
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-126",
+      "name": "转移成功吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1740, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "c-127",
+              "leftValue": "={{ $json.next }}",
+              "rightValue": "expired",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-127",
+      "name": "是过期吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1960, 0]
     },
     {
       "parameters": {
@@ -69,26 +183,35 @@
           "__rl": true,
           "value": "",
           "mode": "name",
-          "cachedResultName": "[子] 发消息"
+          "cachedResultName": "[子] 更新卡片"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "={{ $('解析选择').first().json.app }}",
-            "receiveId": "={{ $('解析选择').first().json.openId }}",
-            "receiveIdType": "open_id",
-            "text": "={{ $('解析选择').first().json.reply }}"
+            "app": "={{ $('判断状态').first().json.app }}",
+            "messageId": "={{ $('判断状态').first().json.messageId }}",
+            "status": "expired",
+            "title": "={{ $('判断状态').first().json.title }}",
+            "detail": "={{ $('判断状态').first().json.detail }}"
           }
         },
-        "options": {
-          "waitForSubWorkflow": true
-        }
+        "options": { "waitForSubWorkflow": true }
       },
-      "id": "n-041",
-      "name": "回执",
+      "id": "n-128",
+      "name": "更新卡片已过期",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [860, 0]
+      "position": [2180, -120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const plan = $('判断状态').first().json;\nreturn [{ json: { app: plan.app, receiveId: plan.openId, text: '已过期，未执行' } }];"
+      },
+      "id": "n-129",
+      "name": "回执已过期",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2400, -120]
     },
     {
       "parameters": {
@@ -103,71 +226,200 @@
           "value": {
             "role": "系统",
             "action": "确认结果",
-            "target": "={{ $('解析选择').first().json.key }}",
-            "result": "成功",
-            "note": "={{ $('解析选择').first().json.status }}"
+            "target": "={{ $('判断状态').first().json.key }}",
+            "result": "失败",
+            "note": "已过期，未执行"
           }
         },
-        "options": {
-          "waitForSubWorkflow": true
-        }
+        "options": { "waitForSubWorkflow": true }
       },
-      "id": "n-042",
-      "name": "[子] 写确认日志",
+      "id": "n-130",
+      "name": "写过期日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1080, 0]
+      "position": [2620, -120]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 更新卡片"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $('判断状态').first().json.app }}",
+            "messageId": "={{ $('判断状态').first().json.messageId }}",
+            "status": "processing",
+            "title": "={{ $('判断状态').first().json.title }}",
+            "detail": "={{ $('判断状态').first().json.detail }}"
+          }
+        },
+        "options": { "waitForSubWorkflow": true }
+      },
+      "id": "n-131",
+      "name": "更新卡片处理中",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2180, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const plan = $('判断状态').first().json;\nreturn [{ json: { app: plan.app, receiveId: plan.openId, text: '处理中' } }];"
+      },
+      "id": "n-132",
+      "name": "回执处理中",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2400, 120]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 更新卡片"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $('判断状态').first().json.app }}",
+            "messageId": "={{ $('判断状态').first().json.messageId }}",
+            "status": "={{ $('判断状态').first().json.next }}",
+            "title": "={{ $('判断状态').first().json.title }}",
+            "detail": "={{ $('判断状态').first().json.detail }}"
+          }
+        },
+        "options": { "waitForSubWorkflow": true }
+      },
+      "id": "n-134",
+      "name": "更新卡片最终状态",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2840, 120]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "确认结果",
+            "target": "={{ $('判断状态').first().json.key }}",
+            "result": "成功",
+            "note": "={{ $('判断状态').first().json.next === 'approved' ? '已确认，已执行' : '已驳回，未执行' }}"
+          }
+        },
+        "options": { "waitForSubWorkflow": true }
+      },
+      "id": "n-135",
+      "name": "写确认结果日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [3060, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "c-136",
+              "leftValue": "={{ $json.preResolved }}",
+              "rightValue": "",
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-136",
+      "name": "上游已转移吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 桥接已通过 /confirm/transition 迁移，直接进入卡片与回执流程\nconst input = $('接收卡片回调').first().json;\nconst value = input.action?.value ?? {};\nconst key = String(value.key ?? '');\nreturn [{ json: { key, stateKey: `confirm.${key}`, next: String(input.status ?? ''), action: 'resolved', transitioned: true, app: String(input.appRole || 'A'), openId: String(input.openId ?? ''), messageId: String(input.messageId ?? ''), title: String(input.title ?? '确认请求'), detail: String(input.detail ?? '') } }];"
+      },
+      "id": "n-137",
+      "name": "整理已转移结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 120]
     }
   ],
   "connections": {
+    "接收卡片回调": { "main": [[{ "node": "解析选择", "type": "main", "index": 0 }]] },
     "解析选择": {
       "main": [
         [
           {
-            "node": "记确认结果",
+            "node": "上游已转移吗",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "记确认结果": {
+    "上游已转移吗": {
       "main": [
         [
           {
-            "node": "回执",
+            "node": "整理已转移结果",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "取确认状态",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "回执": {
+    "取确认状态": { "main": [[{ "node": "判断状态", "type": "main", "index": 0 }]] },
+    "判断状态": { "main": [[{ "node": "需要转移吗", "type": "main", "index": 0 }]] },
+    "需要转移吗": {
       "main": [
-        [
-          {
-            "node": "[子] 写确认日志",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "调确认转移", "type": "main", "index": 0 }],
+        [{ "node": "回执已处理", "type": "main", "index": 0 }]
       ]
     },
-    "接收卡片回调": {
+    "调确认转移": { "main": [[{ "node": "整理转移结果", "type": "main", "index": 0 }]] },
+    "整理转移结果": { "main": [[{ "node": "转移成功吗", "type": "main", "index": 0 }]] },
+    "转移成功吗": {
       "main": [
-        [
-          {
-            "node": "解析选择",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "是过期吗", "type": "main", "index": 0 }],
+        [{ "node": "回执已处理", "type": "main", "index": 0 }]
       ]
-    }
+    },
+    "是过期吗": {
+      "main": [
+        [{ "node": "更新卡片已过期", "type": "main", "index": 0 }],
+        [{ "node": "更新卡片处理中", "type": "main", "index": 0 }]
+      ]
+    },
+    "整理已转移结果": { "main": [[{ "node": "是过期吗", "type": "main", "index": 0 }]] },
+    "更新卡片已过期": { "main": [[{ "node": "回执已过期", "type": "main", "index": 0 }]] },
+    "回执已过期": { "main": [[{ "node": "写过期日志", "type": "main", "index": 0 }]] },
+    "更新卡片处理中": { "main": [[{ "node": "回执处理中", "type": "main", "index": 0 }]] },
+    "回执处理中": { "main": [[{ "node": "更新卡片最终状态", "type": "main", "index": 0 }]] },
+    "更新卡片最终状态": { "main": [[{ "node": "写确认结果日志", "type": "main", "index": 0 }]] }
   },
-  "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Shanghai"
-  },
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Shanghai" },
   "active": true
 }

@@ -1,0 +1,136 @@
+{
+  "name": "[子] 更新卡片",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            { "name": "app", "type": "string" },
+            { "name": "messageId", "type": "string" },
+            { "name": "status", "type": "string" },
+            { "name": "title", "type": "string" },
+            { "name": "detail", "type": "string" }
+          ]
+        }
+      },
+      "id": "n-140",
+      "name": "接收卡片参数",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "c-141",
+              "leftValue": "={{ $json.messageId }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-141",
+      "name": "有卡片编号吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/feishu/token?app={{ $json.app || 'A' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+          ]
+        },
+        "options": { "timeout": 20000 }
+      },
+      "id": "n-142",
+      "name": "取应用令牌",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, -80]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 状态文案与卡片颜色（F6-14）；没有 messageId 时由上游 IF 跳过\nconst input = $('接收卡片参数').first().json;\nconst styles = {\n  approved: { label: '已确认', template: 'green' },\n  rejected: { label: '已驳回', template: 'red' },\n  expired: { label: '已过期', template: 'grey' },\n  processing: { label: '处理中', template: 'blue' },\n};\nconst style = styles[String(input.status ?? '')] ?? { label: String(input.status ?? '未知'), template: 'grey' };\nconst title = String(input.title || '确认请求');\nconst detail = String(input.detail || '');\nconst elements = [];\nif (detail !== '') elements.push({ tag: 'div', text: { tag: 'lark_md', content: detail } });\nelements.push({ tag: 'div', text: { tag: 'lark_md', content: `**状态：${style.label}**` } });\nconst card = {\n  config: { wide_screen_mode: true, update_multi: true },\n  header: { template: style.template, title: { tag: 'plain_text', content: `${title}（${style.label}）` } },\n  elements,\n};\nreturn [{ json: { app: String(input.app || 'A'), messageId: String(input.messageId), status: String(input.status ?? ''), label: style.label, card } }];"
+      },
+      "id": "n-143",
+      "name": "拼更新卡片",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, -80]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://open.feishu.cn/open-apis/im/v1/messages/{{ $('接收卡片参数').first().json.messageId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $('取应用令牌').first().json.token }}"
+            },
+            { "name": "content-type", "value": "application/json; charset=utf-8" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: JSON.stringify($('拼更新卡片').first().json.card) }) }}",
+        "options": {
+          "timeout": 20000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "n-144",
+      "name": "更新飞书卡片",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, -80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const sent = $('拼更新卡片').first().json;\nconst result = $input.first().json ?? {};\nconst code = Number(result.code ?? -1);\nreturn [{ json: { updated: code === 0, messageId: sent.messageId, status: sent.status, label: sent.label, code, msg: String(result.msg ?? '') } }];"
+      },
+      "id": "n-145",
+      "name": "返回更新结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, -80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('接收卡片参数').first().json;\nreturn [{ json: { updated: false, reason: 'missing_message_id', messageId: '', status: String(input.status ?? '') } }];"
+      },
+      "id": "n-146",
+      "name": "无卡片编号",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 120]
+    }
+  ],
+  "connections": {
+    "接收卡片参数": { "main": [[{ "node": "有卡片编号吗", "type": "main", "index": 0 }]] },
+    "有卡片编号吗": {
+      "main": [
+        [{ "node": "取应用令牌", "type": "main", "index": 0 }],
+        [{ "node": "无卡片编号", "type": "main", "index": 0 }]
+      ]
+    },
+    "取应用令牌": { "main": [[{ "node": "拼更新卡片", "type": "main", "index": 0 }]] },
+    "拼更新卡片": { "main": [[{ "node": "更新飞书卡片", "type": "main", "index": 0 }]] },
+    "更新飞书卡片": { "main": [[{ "node": "返回更新结果", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Shanghai" },
+  "active": true
+}

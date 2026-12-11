@@ -33,7 +33,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first().json;\nconst key = String(input.key ?? \"\");\nconst approved = input.approved === true;\nconst isRestock = key.startsWith(\"restock-\");\nconst date = isRestock ? key.slice(\"restock-\".length) : \"\";\nconst due = isRestock ? new Date(`${date}T18:00:00+08:00`).getTime() : 0;\nreturn [{ json: { key, approved, date, due: String(due), action: isRestock && approved ? \"createRestockTask\" : \"skip\" } }];"
+        "jsCode": "const input = $input.first().json;\nconst key = String(input.key ?? \"\");\nconst approved = input.approved === true;\nconst status = String(input.status ?? (approved ? \"approved\" : \"rejected\"));\nconst isRestock = key.startsWith(\"restock-\");\nconst date = isRestock ? key.slice(\"restock-\".length) : \"\";\nconst due = isRestock ? new Date(`${date}T18:00:00+08:00`).getTime() : 0;\nreturn [{ json: { key, approved, status, date, due: String(due), action: isRestock && approved ? \"createRestockTask\" : \"skip\" } }];"
       },
       "id": "n-044",
       "name": "判断后续动作",
@@ -142,7 +142,7 @@
             "action": "补货确认",
             "target": "={{ $('判断后续动作').first().json.key }}",
             "result": "待确认",
-            "note": "未确认或不是补货确认，不建任务"
+            "note": "={{ $('判断后续动作').first().json.status === 'rejected' ? '已驳回，未执行' : '未确认，不建任务' }}"
           }
         },
         "options": {
