@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { z } from 'zod';
 import type { AppConfig, ColumnSpec } from '../core/config.js';
 import { AppError, toAppError } from '../core/errors.js';
+import type { DocBlock, DocsClient } from '../core/feishu/docs.js';
 import type { BitableRecord } from '../core/feishu/bitable.js';
 import { type Logger, summarizeText } from '../core/logger.js';
 import type { KvStore } from '../core/state/store.js';
@@ -24,6 +25,9 @@ import { parseImportFile } from '../modules/import/index.js';
 import { type InventoryParseResult, parseInventoryZip } from '../modules/inventory/index.js';
 import { calculateRestock, paramsFromRows } from '../modules/restock/index.js';
 import { evaluateUsage, type UsageKind, type UsageState } from '../modules/usage/index.js';
+import { transitionConfirm } from '../modules/confirm/transition.js';
+import { renderWeeklyDoc } from '../modules/weekly/template.js';
+import type { WeeklyNumbers } from '../modules/weekly/types.js';
 import {
   type WeeklyActivityRow,
   type WeeklyPlatformProfitRow,
@@ -32,9 +36,11 @@ import {
   weeklyNumbers,
 } from '../modules/weekly/index.js';
 import {
+  alertSchema,
   bitableAppendSchema,
   bitableReadSchema,
   bitableUpsertSchema,
+  confirmTransitionSchema,
   feishuTokenQuerySchema,
   importParseSchema,
   inventorySummarizeSchema,
@@ -47,6 +53,7 @@ import {
   TABLE_KEYS,
   tableKeyForType,
   usageRecordSchema,
+  weeklyDocSchema,
   weeklyNumbersSchema,
 } from './schemas.js';
 
@@ -127,6 +134,15 @@ export interface ServerDeps {
     zipPath: string,
     options: { today: string; salesWindowDays: number },
   ) => Promise<InventoryParseResult>;
+  /** F8 知识库读取/周报文档创建；未配置时相关路由返回 502。 */
+  docsClient?: DocsClient;
+  /** F9 统一告警：由 S 应用发用户单聊。 */
+  sendMessage?: (input: {
+    app: 'A' | 'B' | 'C' | 'S';
+    receiveId: string;
+    receiveIdType: 'open_id' | 'chat_id';
+    text: string;
+  }) => Promise<{ messageId?: string }>;
 }
 
 export interface App {
@@ -302,6 +318,8 @@ export function createApp(deps: ServerDeps): App {
       };
     }
     const client = deps.bitableFor(tableId);
+    // G-10/EP-F2-09：普通导入覆盖前先保存旧表快照。
+    await deps.snapshotStore.save('T-04', await client.readAll(tableId));
     const { created, updated } = await client.upsert(
       tableId,
       rowsToColumns(parsed.rows, spec.columns),
@@ -478,10 +496,15 @@ export function createApp(deps: ServerDeps): App {
     }
     // allowStale 仅供人工排查：把“今天”钉在快照日期上，跳过过期判定。
     const today = input.allowStale === true ? snapshotDate : input.today;
+    // F2-14/F3-01：所有读方只读当前快照编号的行；没有编号时兼容旧数据。
+    const storedSnapshot = await deps.store.get<string>(SNAPSHOT_KEY);
+    const currentRows = storedSnapshot?.value
+      ? inventoryRows.filter((row) => strField(row, '快照ID') === storedSnapshot.value)
+      : inventoryRows;
     return calculateRestock({
       snapshotDate,
       today,
-      items: inventoryRows.map(toSkcSnapshot),
+      items: currentRows.map(toSkcSnapshot),
       master: masterRows.map(toMasterEntry),
       params,
       paramVersion: deps.config.paramVersion,
@@ -686,6 +709,101 @@ export function createApp(deps: ServerDeps): App {
     return { prefix: input.prefix, count: items.length, items };
   }
 
+  async function handleConfirmTransition(raw: unknown): Promise<unknown> {
+    const input = parseWith(confirmTransitionSchema, raw);
+    const stateKey = `confirm.${input.key}`;
+    const entry = await deps.store.get<Record<string, unknown>>(stateKey);
+    if (entry === null) {
+      return { key: input.key, transitioned: false, status: 'missing' };
+    }
+    const result = transitionConfirm({
+      key: input.key,
+      value: entry.value,
+      next: input.next,
+      ...(input.expected === undefined ? {} : { expected: input.expected }),
+      ...(input.ttlSeconds === undefined ? {} : { ttlSeconds: input.ttlSeconds }),
+    });
+    if (!result.transitioned || result.value === undefined) {
+      return { key: input.key, transitioned: false, status: result.status };
+    }
+    const swapped = await deps.store.compareAndSwap(
+      stateKey,
+      entry.value,
+      result.value,
+      result.ttlSeconds,
+    );
+    if (!swapped) {
+      const current = await deps.store.get<Record<string, unknown>>(stateKey);
+      return {
+        key: input.key,
+        transitioned: false,
+        status: String(current?.value?.['status'] ?? 'unknown'),
+      };
+    }
+    return { key: input.key, transitioned: true, status: result.status };
+  }
+
+  async function handleWeeklyDoc(raw: unknown): Promise<unknown> {
+    const input = parseWith(weeklyDocSchema, raw);
+    if (deps.docsClient === undefined) {
+      throw new AppError('upstream_failed', '未配置飞书文档客户端（F5-06）');
+    }
+    const text = renderWeeklyDoc({
+      numbers: input.numbers as unknown as WeeklyNumbers,
+      ...(input.activity === undefined
+        ? {}
+        : { activity: input.activity as unknown as WeeklyActivityRow[] }),
+      ...(input.missing === undefined ? {} : { missing: input.missing }),
+    });
+    const blocks: DocBlock[] = text
+      .split('\n')
+      .map((line, index) =>
+        index === 0 ? { type: 'heading1', text: line } : { type: 'text', text: line },
+      );
+    const created = await deps.docsClient.createDocument(
+      `周报 ${todayInShanghai(deps.clock())}`,
+      blocks,
+    );
+    return { url: created.url, docToken: created.token, text };
+  }
+
+  async function handleAlert(raw: unknown): Promise<unknown> {
+    const input = parseWith(alertSchema, raw);
+    if (deps.sendMessage === undefined) {
+      throw new AppError('upstream_failed', '未配置发消息依赖（M-09）');
+    }
+    const stateKey = `alert.${input.code}`;
+    if (input.recovered !== true) {
+      if ((await deps.store.get(stateKey)) !== null) {
+        return { sent: false, duplicate: true };
+      }
+    } else {
+      await deps.store.delete(stateKey);
+    }
+    const receiveId = deps.config.env.ownerOpenIdS || deps.config.env.ownerOpenIds[0] || '';
+    if (receiveId === '') {
+      throw new AppError('bad_request', '缺少 OWNER_OPEN_ID_S 或 OWNER_OPEN_IDS');
+    }
+    const text = `${input.recovered === true ? '已恢复' : '告警'}：${input.title}${input.detail ? `\n${input.detail}` : ''}`;
+    if (input.recovered !== true) {
+      await deps.store.put(stateKey, { at: deps.clock().toISOString() }, 86400);
+    }
+    try {
+      const sent = await deps.sendMessage({
+        app: 'S',
+        receiveId,
+        receiveIdType: 'open_id',
+        text,
+      });
+      return { sent: true, duplicate: false, messageId: sent.messageId ?? null };
+    } catch (error) {
+      if (input.recovered !== true) {
+        await deps.store.delete(stateKey);
+      }
+      throw error;
+    }
+  }
+
   async function healthBody(): Promise<unknown> {
     const snapshot = await deps.store.get<string>(SNAPSHOT_KEY);
     return {
@@ -727,6 +845,12 @@ export function createApp(deps: ServerDeps): App {
         return handleStatePutIfAbsent(await jsonBody(request));
       case 'POST /state/list':
         return handleStateList(await jsonBody(request));
+      case 'POST /confirm/transition':
+        return handleConfirmTransition(await jsonBody(request));
+      case 'POST /weekly/doc':
+        return handleWeeklyDoc(await jsonBody(request));
+      case 'POST /alert':
+        return handleAlert(await jsonBody(request));
       default:
         throw new AppError('not_found', `没有这个接口：${key}`);
     }

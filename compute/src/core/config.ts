@@ -78,6 +78,16 @@ export interface AppEnv {
   n8nBridgeWebhookUrl: string;
   n8nTimeoutMs: number;
   ownerOpenIds: string[];
+  /** S 应用下的用户 open_id；与 A 应用的 open_id 不通用（F3/F4/F5/F9）。 */
+  ownerOpenIdS: string;
+  /** 补货群 chat_id（F3-14）。 */
+  restockChatId: string;
+  /** “今日待办”清单 GUID（F1-02）。 */
+  taskListGuid: string;
+  /** 知识库 space_id（F8-01）。 */
+  knowledgeSpaceId: string;
+  /** 租户文档域名，用于出处链接（F8-03）。 */
+  feishuDocBaseUrl: string;
   feishuApps: Record<'A' | 'B' | 'C' | 'S', FeishuAppCredentials>;
   bitableAppToken: string;
   tableIds: Record<string, string>;
@@ -133,6 +143,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       .split(',')
       .map((value) => value.trim())
       .filter((value) => value.length > 0),
+    ownerOpenIdS: optional(source['OWNER_OPEN_ID_S']),
+    restockChatId: optional(source['RESTOCK_CHAT_ID']),
+    taskListGuid: optional(source['TASK_LIST_GUID']),
+    knowledgeSpaceId: optional(source['KNOWLEDGE_SPACE_ID']),
+    feishuDocBaseUrl: optional(source['FEISHU_DOC_BASE_URL']) || 'https://feishu.cn',
     feishuApps: apps,
     bitableAppToken: optional(source['BITABLE_APP_TOKEN']),
     tableIds: Object.fromEntries(

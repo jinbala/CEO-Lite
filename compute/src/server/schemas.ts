@@ -121,6 +121,29 @@ export const statePutIfAbsentSchema = z.object({
 /** 按前缀列出未过期条目（确认过期扫描用，M-07）。 */
 export const stateListSchema = z.object({ prefix: z.string().min(1) });
 
+/** 确认状态原子迁移（F6-13a）：pending → approved/rejected/expired。 */
+export const confirmTransitionSchema = z.object({
+  key: z.string().min(1),
+  expected: z.literal('pending').optional(),
+  next: z.enum(['approved', 'rejected', 'expired']),
+  ttlSeconds: z.number().int().positive().optional(),
+});
+
+/** 周报文档生成（F5-04、F5-06）。 */
+export const weeklyDocSchema = z.object({
+  numbers: z.record(z.string(), z.unknown()),
+  activity: z.array(z.record(z.string(), z.unknown())).optional(),
+  missing: z.array(z.string()).optional(),
+});
+
+/** 统一告警入口（M-09、F9-06）。 */
+export const alertSchema = z.object({
+  code: z.string().min(1),
+  title: z.string().min(1),
+  detail: z.string().optional(),
+  recovered: z.boolean().optional(),
+});
+
 /** 契约文件的必填字段（与 docs/contracts/*.json 的 required 一致）。 */
 export const CONTRACT_REQUIRED: Record<string, string[]> = {
   'import-parse.schema.json': ['fileName', 'contentBase64', 'source'],
