@@ -26,6 +26,9 @@ import { type InventoryParseResult, parseInventoryZip } from '../modules/invento
 import { calculateRestock, paramsFromRows } from '../modules/restock/index.js';
 import { evaluateUsage, type UsageKind, type UsageState } from '../modules/usage/index.js';
 import { transitionConfirm } from '../modules/confirm/transition.js';
+import { buildCitations, isObsoleteTitle, truncateDocs } from '../modules/docs/select.js';
+import { authorize, buildRoleIndex } from '../modules/roles/permissions.js';
+import { planQuery, type QueryFilter, type QueryPlanOk } from '../modules/roles/query.js';
 import { renderWeeklyDoc } from '../modules/weekly/template.js';
 import type { WeeklyNumbers } from '../modules/weekly/types.js';
 import {
@@ -41,10 +44,14 @@ import {
   bitableReadSchema,
   bitableUpsertSchema,
   confirmTransitionSchema,
+  docsCatalogSchema,
+  docsReadSchema,
   feishuTokenQuerySchema,
   importParseSchema,
   inventorySummarizeSchema,
   restockCalcSchema,
+  roleAuthorizeSchema,
+  roleQuerySchema,
   stateDeleteSchema,
   stateGetSchema,
   stateListSchema,
@@ -804,6 +811,148 @@ export function createApp(deps: ServerDeps): App {
     }
   }
 
+  function rolesIndex() {
+    return buildRoleIndex(deps.config.roles);
+  }
+
+  function matchesFilter(value: FieldValue | undefined, filter: QueryFilter): boolean {
+    if (typeof filter.value === 'string' && filter.value.startsWith('param:')) {
+      return true;
+    }
+    const actual = value ?? null;
+    if (filter.op === 'eq') return String(actual) === String(filter.value);
+    if (filter.op === 'in') {
+      return Array.isArray(filter.value) && filter.value.map(String).includes(String(actual));
+    }
+    if (filter.op === 'gte') return Number(actual) >= Number(filter.value);
+    if (filter.op === 'lte') return Number(actual) <= Number(filter.value);
+    return true;
+  }
+
+  async function executeRoleQuery(plan: QueryPlanOk): Promise<unknown> {
+    const table = plan.tables[0];
+    if (table === undefined) {
+      return { ok: true, query: plan.query, data: [] };
+    }
+    if (table === 'tasks') {
+      return { ok: true, query: plan.query, delegate: 'tasks', data: null, window: plan.window };
+    }
+    if (table === 'knowledgeBase') {
+      return { ok: true, query: plan.query, delegate: 'docs', data: null };
+    }
+    if (table === 'restockList') {
+      const result = await handleRestock({
+        today: todayInShanghai(deps.clock()),
+        allowStale: false,
+      });
+      return {
+        ok: true,
+        query: plan.query,
+        data: (result as { items?: unknown }).items ?? [],
+        window: plan.window,
+      };
+    }
+    const key = TABLE_KEYS[table as keyof typeof TABLE_KEYS];
+    if (key === undefined) {
+      return { ok: true, query: plan.query, data: [], window: plan.window };
+    }
+    const tableId = tableIdFor(key);
+    let rows = await deps.bitableFor(tableId).readAll(tableId);
+    const filters = plan.filter.filter(
+      (filter) => filter.table === undefined || filter.table === table,
+    );
+    rows = rows.filter((row) =>
+      filters.every((filter) => matchesFilter(row.fields[filter.field], filter)),
+    );
+    if (plan.orderBy !== undefined) {
+      const { field, direction } = plan.orderBy;
+      rows.sort((left, right) => {
+        const leftValue = left.fields[field];
+        const rightValue = right.fields[field];
+        if (typeof leftValue === 'number' && typeof rightValue === 'number') {
+          return direction === 'asc' ? leftValue - rightValue : rightValue - leftValue;
+        }
+        const a = String(leftValue ?? '');
+        const b = String(rightValue ?? '');
+        return direction === 'asc' ? a.localeCompare(b) : b.localeCompare(a);
+      });
+    }
+    const limit = plan.limit ?? 50;
+    return {
+      ok: true,
+      query: plan.query,
+      data: rows.slice(0, limit).map((row) => row.fields),
+      window: plan.window,
+    };
+  }
+
+  async function handleDocsCatalog(raw: unknown): Promise<unknown> {
+    const input = parseWith(docsCatalogSchema, raw);
+    if (deps.docsClient === undefined) {
+      throw new AppError('upstream_failed', '未配置飞书文档客户端（F8）');
+    }
+    const nodes = await deps.docsClient.listWikiNodes(input.spaceId);
+    return {
+      docs: nodes.map((node) => ({
+        token: node.token,
+        title: node.title,
+        url: node.url,
+        summary: '',
+        obsolete: isObsoleteTitle(node.title),
+      })),
+    };
+  }
+
+  async function handleDocsRead(raw: unknown): Promise<unknown> {
+    const input = parseWith(docsReadSchema, raw);
+    if (deps.docsClient === undefined) {
+      throw new AppError('upstream_failed', '未配置飞书文档客户端（F8）');
+    }
+    const documents = [];
+    for (const token of input.tokens.slice(0, 3)) {
+      documents.push({
+        token,
+        title: token,
+        url: '',
+        content: await deps.docsClient.getDocRawContent(token),
+      });
+    }
+    const cut = truncateDocs(documents, input.maxChars);
+    return {
+      documents: cut.documents,
+      citations: buildCitations(cut.documents),
+      truncated: cut.truncated,
+    };
+  }
+
+  function handleRolesConfig(url: URL): unknown {
+    const roleId = url.searchParams.get('role');
+    if (roleId === null) {
+      return { roles: deps.config.roles };
+    }
+    const role = deps.config.roles.find((candidate) => candidate.id === roleId);
+    if (role === undefined) {
+      throw new AppError('not_found', `未知角色：${roleId}`);
+    }
+    return { role };
+  }
+
+  function handleRolesAuthorize(raw: unknown): unknown {
+    const input = parseWith(roleAuthorizeSchema, raw);
+    return authorize(rolesIndex(), input);
+  }
+
+  async function handleRolesQuery(raw: unknown): Promise<unknown> {
+    const input = parseWith(roleQuerySchema, raw);
+    const plan = planQuery(rolesIndex(), input);
+    if (!plan.ok) {
+      throw new AppError('bad_request', plan.error.message, {
+        details: { code: plan.error.code, issues: plan.error.issues },
+      });
+    }
+    return executeRoleQuery(plan);
+  }
+
   async function healthBody(): Promise<unknown> {
     const snapshot = await deps.store.get<string>(SNAPSHOT_KEY);
     return {
@@ -851,6 +1000,16 @@ export function createApp(deps: ServerDeps): App {
         return handleWeeklyDoc(await jsonBody(request));
       case 'POST /alert':
         return handleAlert(await jsonBody(request));
+      case 'GET /roles/config':
+        return handleRolesConfig(url);
+      case 'POST /roles/authorize':
+        return handleRolesAuthorize(await jsonBody(request));
+      case 'POST /roles/query':
+        return handleRolesQuery(await jsonBody(request));
+      case 'POST /docs/catalog':
+        return handleDocsCatalog(await jsonBody(request));
+      case 'POST /docs/read':
+        return handleDocsRead(await jsonBody(request));
       default:
         throw new AppError('not_found', `没有这个接口：${key}`);
     }

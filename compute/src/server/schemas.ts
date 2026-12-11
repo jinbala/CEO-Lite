@@ -144,6 +144,32 @@ export const alertSchema = z.object({
   recovered: z.boolean().optional(),
 });
 
+/** 角色权限判定（F7-07~F7-09）。 */
+export const roleAuthorizeSchema = z.object({
+  role: z.string().min(1),
+  type: z.enum(['query', 'action', 'table']),
+  name: z.string().min(1),
+});
+
+/** 角色预定义查询（F7-07、F7-08）。 */
+export const roleQuerySchema = z.object({
+  role: z.string().min(1),
+  query: z.string().min(1),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** 知识库目录（F8-03）。 */
+export const docsCatalogSchema = z.object({
+  spaceId: z.string().min(1).optional(),
+});
+
+/** 知识库全文读取（F8-02、F8-05）。 */
+export const docsReadSchema = z.object({
+  tokens: z.array(z.string().min(1)).min(1).max(3),
+  question: z.string().optional(),
+  maxChars: z.number().int().positive().max(200_000).optional(),
+});
+
 /** 契约文件的必填字段（与 docs/contracts/*.json 的 required 一致）。 */
 export const CONTRACT_REQUIRED: Record<string, string[]> = {
   'import-parse.schema.json': ['fileName', 'contentBase64', 'source'],

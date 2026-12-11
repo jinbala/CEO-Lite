@@ -25,7 +25,7 @@
           ]
         }
       },
-      "id": "n-050",
+      "id": "f7-1",
       "name": "接收对话参数",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
@@ -33,40 +33,82 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $('接收对话参数').first().json;\nconst prompts = {\n  A: \"你是运营助理。回答库存、销量、补货相关问题；只用给定数据，不知道就说不知道；不超过 200 字。\",\n  B: \"你是秘书助理。回答任务、日程、活动记录相关问题；语气简洁；不超过 200 字。\",\n  C: \"你是资料助理。基于知识库回答，给出出处；没有资料就说没有；不超过 200 字。\",\n};\nconst role = String(input.appRole ?? \"A\");\nreturn [{ json: { app: role, system: prompts[role] ?? prompts.A, user: String(input.text ?? \"\"), role, openId: String(input.openId ?? \"\") } }];"
+        "jsCode": "const input = $('接收对话参数').first().json;\nconst map = { A: 'ops', B: 'secretary', C: 'docs' };\nreturn [{ json: { ...input, roleId: map[input.appRole] ?? 'ops' } }];"
       },
-      "id": "n-051",
-      "name": "选角色提示词",
+      "id": "f7-2",
+      "name": "解析角色",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [420, 0]
     },
     {
       "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "value": "",
-          "mode": "name",
-          "cachedResultName": "[子] 模型调用"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "system": "={{ $json.system }}",
-            "user": "={{ $json.user }}",
-            "kind": "chat",
-            "maxTokens": 600
-          }
+        "method": "GET",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/roles/config?role={{ $('解析角色').first().json.roleId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
         },
         "options": {
-          "waitForSubWorkflow": true
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
       },
-      "id": "n-052",
-      "name": "调模型",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
+      "id": "f7-3",
+      "name": "取角色配置",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/get",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: 'chat.' + $('解析角色').first().json.roleId + '.' + $('解析角色').first().json.openId }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f7-4",
+      "name": "取历史",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('解析角色').first().json;\nconst cfg = $('取角色配置').first().json.role ?? {};\nconst text = String(input.text ?? '');\nconst roleId = String(input.roleId ?? 'ops');\nconst prompts = {\n  ops: '你是运营助理。只根据给定数据回答库存、销量、补货问题；不知道就说没有找到；数字只来自查询结果。',\n  secretary: '你是秘书助理。只根据给定任务/活动数据回答；不知道就说没有找到。',\n  docs: '你是资料助理。只根据给定资料回答，必须给出来处；资料没有就说没有找到。',\n};\nlet query = '';\nif (roleId === 'secretary') query = 'taskList';\nif (roleId === 'ops') {\n  query = /销量|排行/.test(text) ? 'topSales7d'\n    : /积压/.test(text) ? 'overstockSkc'\n    : /断货|库存/.test(text) ? 'outOfStockSkc'\n    : /补货/.test(text) ? 'currentRestockList'\n    : '';\n}\nconst history = $('取历史').first().json.value?.turns ?? [];\nconst user = [...history.map((t) => '用户：' + t.q + '\\n助理：' + t.a), '用户：' + text].join('\\n');\nreturn [{ json: { ...input, roleName: cfg.name ?? roleId, query, params: {}, system: prompts[roleId] ?? prompts.ops, user } }];"
+      },
+      "id": "f7-5",
+      "name": "整理问题",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 0]
     },
     {
       "parameters": {
@@ -79,8 +121,313 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "={{ $('选角色提示词').first().json.app }}",
-            "receiveId": "={{ $('选角色提示词').first().json.openId }}",
+            "app": "={{ $('解析角色').first().json.appRole }}",
+            "receiveId": "={{ $('解析角色').first().json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "处理中"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f7-6",
+      "name": "发处理中",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/usage/check",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: 'chat' }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f7-7",
+      "name": "用量检查",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1520, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-7",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f7-8",
+      "name": "额度够吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1740, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-8",
+              "leftValue": "={{ $('解析角色').first().json.appRole }}",
+              "rightValue": "C",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f7-9",
+      "name": "是资料助理吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1960, -120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/docs/catalog",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ spaceId: $env.KNOWLEDGE_SPACE_ID }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f7-10",
+      "name": "取资料目录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2180, -220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = ($('取资料目录').first().json.docs ?? []).filter((doc) => !doc.obsolete).slice(0, 3);\nreturn [{ json: { tokens: docs.map((doc) => doc.token) } }];"
+      },
+      "id": "f7-11",
+      "name": "选资料",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2400, -220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/docs/read",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tokens: $json.tokens, question: $('整理问题').first().json.text }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f7-12",
+      "name": "读资料",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2620, -220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = $json.documents ?? [];\nconst context = docs.map((doc) => '【' + doc.title + '】\\n' + doc.content).join('\\n\\n').slice(0, 20000);\nreturn [{ json: { context } }];"
+      },
+      "id": "f7-13",
+      "name": "整理资料",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2840, -220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-13",
+              "leftValue": "={{ $('整理问题').first().json.query }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f7-14",
+      "name": "有查询吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1960, 40]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/roles/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ role: $('整理问题').first().json.roleId, query: $('整理问题').first().json.query, params: $('整理问题').first().json.params }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f7-15",
+      "name": "调查询",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2180, 40]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $json;\nif (result.delegate === 'tasks') return [{ json: { context: '任务查询需要任务子流程返回列表。' } }];\nif (result.delegate === 'docs') return [{ json: { context: '资料查询走资料分支。' } }];\nreturn [{ json: { context: JSON.stringify(result.data ?? []).slice(0, 8000) } }];"
+      },
+      "id": "f7-16",
+      "name": "整理查询结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2400, 40]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { context: '' } }];"
+      },
+      "id": "f7-17",
+      "name": "无查询",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2180, 200]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 模型调用"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "system": "={{ $('整理问题').first().json.system }}",
+            "user": "={{ $('整理问题').first().json.user + '\\n查询结果：\\n' + $json.context }}",
+            "kind": "chat",
+            "maxTokens": 800
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f7-18",
+      "name": "调模型",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [3060, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $('解析角色').first().json.appRole }}",
+            "receiveId": "={{ $('解析角色').first().json.openId }}",
             "receiveIdType": "open_id",
             "text": "={{ $json.text }}"
           }
@@ -89,11 +436,11 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-053",
-      "name": "回复对话",
+      "id": "f7-19",
+      "name": "发回答",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [860, 0]
+      "position": [3280, 0]
     },
     {
       "parameters": {
@@ -106,26 +453,309 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "role": "={{ $('选角色提示词').first().json.role }}",
+            "role": "={{ $('整理问题').first().json.roleName }}",
             "action": "回复对话",
-            "target": "={{ $('选角色提示词').first().json.openId }}",
-            "result": "={{ $('调模型').first().json.allowed === false ? '失败' : '成功' }}",
-            "note": "={{ String($('调模型').first().json.text).slice(0, 80) }}"
+            "target": "={{ $('解析角色').first().json.openId }}",
+            "result": "={{ $('调模型').first().json.text ? '成功' : '失败' }}",
+            "note": "={{ String($('调模型').first().json.text ?? '').slice(0, 120) }}"
           }
         },
         "options": {
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-054",
+      "id": "f7-20",
       "name": "[子] 写对话日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1080, 0]
+      "position": [3500, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: 'chat.' + $('整理问题').first().json.roleId + '.' + $('解析角色').first().json.openId, value: { turns: (($('取历史').first().json.value?.turns) ?? []).concat([{ q: $('整理问题').first().json.text, a: $('调模型').first().json.text }]).slice(-6) }, ttlSeconds: 604800 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f7-21",
+      "name": "存历史",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3720, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $('解析角色').first().json.appRole }}",
+            "receiveId": "={{ $('解析角色').first().json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "今日额度已用完"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f7-22",
+      "name": "额度不足",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1960, 320]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "={{ $('整理问题').first().json.roleName }}",
+            "action": "回复对话",
+            "target": "={{ $('解析角色').first().json.openId }}",
+            "result": "失败",
+            "note": "今日额度已用完"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f7-23",
+      "name": "写额度日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2180, 320]
     }
   ],
   "connections": {
-    "选角色提示词": {
+    "接收对话参数": {
+      "main": [
+        [
+          {
+            "node": "解析角色",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析角色": {
+      "main": [
+        [
+          {
+            "node": "取角色配置",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取角色配置": {
+      "main": [
+        [
+          {
+            "node": "取历史",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取历史": {
+      "main": [
+        [
+          {
+            "node": "整理问题",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理问题": {
+      "main": [
+        [
+          {
+            "node": "发处理中",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发处理中": {
+      "main": [
+        [
+          {
+            "node": "用量检查",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "用量检查": {
+      "main": [
+        [
+          {
+            "node": "额度够吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "额度够吗": {
+      "main": [
+        [
+          {
+            "node": "是资料助理吗",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "额度不足",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是资料助理吗": {
+      "main": [
+        [
+          {
+            "node": "取资料目录",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "有查询吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取资料目录": {
+      "main": [
+        [
+          {
+            "node": "选资料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "选资料": {
+      "main": [
+        [
+          {
+            "node": "读资料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "读资料": {
+      "main": [
+        [
+          {
+            "node": "整理资料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理资料": {
+      "main": [
+        [
+          {
+            "node": "调模型",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有查询吗": {
+      "main": [
+        [
+          {
+            "node": "调查询",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "无查询",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调查询": {
+      "main": [
+        [
+          {
+            "node": "整理查询结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理查询结果": {
+      "main": [
+        [
+          {
+            "node": "调模型",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "无查询": {
       "main": [
         [
           {
@@ -140,14 +770,14 @@
       "main": [
         [
           {
-            "node": "回复对话",
+            "node": "发回答",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "回复对话": {
+    "发回答": {
       "main": [
         [
           {
@@ -158,11 +788,22 @@
         ]
       ]
     },
-    "接收对话参数": {
+    "[子] 写对话日志": {
       "main": [
         [
           {
-            "node": "选角色提示词",
+            "node": "存历史",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "额度不足": {
+      "main": [
+        [
+          {
+            "node": "写额度日志",
             "type": "main",
             "index": 0
           }
