@@ -12,7 +12,7 @@
         },
         "responseData": "={\"ok\":true}"
       },
-      "id": "n-048",
+      "id": "n-055",
       "name": "接收桥接事件",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -29,7 +29,7 @@
           },
           "conditions": [
             {
-              "id": "c-049",
+              "id": "c-056",
               "leftValue": "={{ $json.headers['x-bridge-token'] }}",
               "rightValue": "={{ $env.BRIDGE_SHARED_TOKEN }}",
               "operator": {
@@ -42,7 +42,7 @@
         },
         "options": {}
       },
-      "id": "n-050",
+      "id": "n-057",
       "name": "校验共享口令",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -58,7 +58,7 @@
           },
           "conditions": [
             {
-              "id": "c-053",
+              "id": "c-060",
               "leftValue": "={{ $json.body.type }}",
               "rightValue": "cardAction",
               "operator": {
@@ -71,7 +71,7 @@
         },
         "options": {}
       },
-      "id": "n-054",
+      "id": "n-061",
       "name": "判断事件类型",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -81,7 +81,7 @@
       "parameters": {
         "jsCode": "const body = $input.first().json.body;\nreturn [{ json: { action: body.action ?? {}, openId: body.openId ?? \"\", appRole: body.appRole ?? \"A\" } }];"
       },
-      "id": "n-055",
+      "id": "n-062",
       "name": "整理确认参数",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -107,11 +107,38 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-056",
+      "id": "n-063",
       "name": "[子] 确认结果",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [1520, -200]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 确认后处理"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "key": "={{ $('整理确认参数').first().json.action?.value?.key ?? '' }}",
+            "approved": "={{ ($('整理确认参数').first().json.action?.value?.choice ?? 'no') === 'yes' }}",
+            "status": "={{ ($('整理确认参数').first().json.action?.value?.choice ?? 'no') === 'yes' ? 'approved' : 'rejected' }}",
+            "openId": "={{ $('整理确认参数').first().json.openId }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-064",
+      "name": "[子] 确认后处理",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1740, -200]
     },
     {
       "parameters": {
@@ -123,7 +150,7 @@
           },
           "conditions": [
             {
-              "id": "c-057",
+              "id": "c-065",
               "leftValue": "={{ $json.body.type }}",
               "rightValue": "message",
               "operator": {
@@ -136,11 +163,11 @@
         },
         "options": {}
       },
-      "id": "n-058",
+      "id": "n-066",
       "name": "只看文本消息",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1740, 120]
+      "position": [1960, 120]
     },
     {
       "parameters": {
@@ -152,7 +179,7 @@
           },
           "conditions": [
             {
-              "id": "c-059",
+              "id": "c-067",
               "leftValue": "={{ $json.body.text }}",
               "rightValue": "/",
               "operator": {
@@ -165,21 +192,21 @@
         },
         "options": {}
       },
-      "id": "n-060",
+      "id": "n-068",
       "name": "判断指令",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1960, 120]
+      "position": [2180, 120]
     },
     {
       "parameters": {
         "jsCode": "// 只做编排：把桥接事件整理成回复参数，不写业务逻辑（E-01）\nconst body = $input.first().json.body;\nconst text = String(body.text ?? '').trim();\nlet reply;\nif (text === '') {\n  reply = '已收到（空消息）';\n} else if (text === '/ping') {\n  reply = 'pong';\n} else {\n  reply = `收到：${text.slice(0, 50)}`;\n}\nconst receiveId = body.chatId || body.openId;\nreturn [{ json: { app: body.appRole, receiveId, receiveIdType: body.chatId ? \"chat_id\" : \"open_id\", text: reply, role: body.appRole, action: \"回复消息\", target: receiveId, note: `收到：${text.slice(0, 50)}` } }];"
       },
-      "id": "n-061",
+      "id": "n-069",
       "name": "整理回复",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2180, 0]
+      "position": [2400, 0]
     },
     {
       "parameters": {
@@ -202,11 +229,11 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-062",
+      "id": "n-070",
       "name": "[子] 发消息",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [2400, 0]
+      "position": [2620, 0]
     },
     {
       "parameters": {
@@ -230,11 +257,11 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-063",
+      "id": "n-071",
       "name": "[子] 写日志（M-06）",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [2620, 0]
+      "position": [2840, 0]
     },
     {
       "parameters": {
@@ -257,11 +284,11 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-064",
+      "id": "n-072",
       "name": "[子] F7 角色对话",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [2840, 200]
+      "position": [3060, 200]
     }
   ],
   "connections": {
@@ -300,6 +327,17 @@
         [
           {
             "node": "[子] 确认结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[子] 确认结果": {
+      "main": [
+        [
+          {
+            "node": "[子] 确认后处理",
             "type": "main",
             "index": 0
           }

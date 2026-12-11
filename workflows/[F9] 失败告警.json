@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {},
-      "id": "n-097",
+      "id": "n-104",
       "name": "工作流出错",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
@@ -13,7 +13,7 @@
       "parameters": {
         "jsCode": "const input = $input.first().json;\nconst workflow = input.workflow?.name ?? \"未知工作流\";\nconst message = input.execution?.error?.message ?? input.error?.message ?? \"未知错误\";\nconst lastNode = input.execution?.lastNodeExecuted ?? \"\";\nreturn [{ json: {\n  code: `workflow.${workflow}.${lastNode || \"unknown\"}`.replace(/\\s+/g, \"_\"),\n  title: `${workflow} 执行失败`,\n  detail: `${lastNode ? `节点：${lastNode}\\n` : \"\"}${String(message).slice(0, 300)}`,\n  target: workflow,\n  note: String(message).slice(0, 200),\n} }];"
       },
-      "id": "n-098",
+      "id": "n-105",
       "name": "整理错误",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -40,7 +40,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-099",
+      "id": "n-106",
       "name": "发失败告警",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -68,7 +68,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-100",
+      "id": "n-107",
       "name": "[子] 写告警日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -92,6 +92,17 @@
         [
           {
             "node": "[子] 写告警日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "工作流出错": {
+      "main": [
+        [
+          {
+            "node": "整理错误",
             "type": "main",
             "index": 0
           }

@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "n-084",
+      "id": "n-091",
       "name": "每天 07:00 汇总",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -38,7 +38,7 @@
           "timeout": 60000
         }
       },
-      "id": "n-085",
+      "id": "n-092",
       "name": "读活动日志",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -48,7 +48,7 @@
       "parameters": {
         "jsCode": "const rows = $input.first().json.records ?? [];\nconst yesterday = $now.setZone(\"Asia/Shanghai\").minus({ days: 1 }).toFormat(\"yyyy-MM-dd\");\nconst ofDay = rows.filter((row) => String(row.fields?.[\"时间\"] ?? \"\").slice(0, 10) === yesterday);\nconst count = (value) => ofDay.filter((row) => String(row.fields?.[\"结果\"] ?? \"\") === value).length;\nconst byRole = {};\nfor (const row of ofDay) {\n  const role = String(row.fields?.[\"角色\"] ?? \"未知\");\n  byRole[role] = (byRole[role] ?? 0) + 1;\n}\nconst roleText = Object.entries(byRole).map(([role, n]) => `${role} ${n}`).join(\"｜\") || \"无\";\nconst text = [\n  `每日汇总 ${yesterday}`,\n  `活动 ${ofDay.length} 条：成功 ${count(\"成功\")}｜失败 ${count(\"失败\")}｜待确认 ${count(\"待确认\")}`,\n  `角色分布：${roleText}`,\n].join(\"\\n\");\nreturn [{ json: { text, day: yesterday, openId: String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim() } }];"
       },
-      "id": "n-086",
+      "id": "n-093",
       "name": "统计昨日",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -75,7 +75,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-087",
+      "id": "n-094",
       "name": "发汇总",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -103,7 +103,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-088",
+      "id": "n-095",
       "name": "[子] 写汇总日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -138,6 +138,17 @@
         [
           {
             "node": "[子] 写汇总日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "每天 07:00 汇总": {
+      "main": [
+        [
+          {
+            "node": "读活动日志",
             "type": "main",
             "index": 0
           }

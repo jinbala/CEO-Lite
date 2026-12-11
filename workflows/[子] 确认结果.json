@@ -29,7 +29,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $('接收卡片回调').first().json;\nconst value = input.action?.value ?? {};\nconst key = String(value.key ?? \"\");\nconst choice = String(value.choice ?? \"no\");\nconst status = choice === \"yes\" ? \"approved\" : \"rejected\";\nreturn [{ json: { key, status, app: input.appRole || \"A\", openId: String(input.openId ?? \"\"), reply: status === \"approved\" ? \"已确认，开始执行。\" : \"已取消。\" } }];"
+        "jsCode": "const input = $('接收卡片回调').first().json;\nconst value = input.action?.value ?? {};\nconst key = String(value.key ?? \"\");\nconst choice = String(value.choice ?? \"no\");\nconst status = choice === \"yes\" ? \"approved\" : \"rejected\";\nreturn [{ json: { key, status, approved: status === \"approved\", app: input.appRole || \"A\", openId: String(input.openId ?? \"\"), reply: status === \"approved\" ? \"已确认，开始执行。\" : \"已取消。\" } }];"
       },
       "id": "n-039",
       "name": "解析选择",
@@ -74,10 +74,10 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "app": "={{ $json.app }}",
-            "receiveId": "={{ $json.openId }}",
+            "app": "={{ $('解析选择').first().json.app }}",
+            "receiveId": "={{ $('解析选择').first().json.openId }}",
             "receiveIdType": "open_id",
-            "text": "={{ $json.reply }}"
+            "text": "={{ $('解析选择').first().json.reply }}"
           }
         },
         "options": {

@@ -12,7 +12,7 @@
         },
         "responseData": "={\"ok\":true}"
       },
-      "id": "n-065",
+      "id": "n-073",
       "name": "接收导入文件",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -29,7 +29,7 @@
           },
           "conditions": [
             {
-              "id": "c-066",
+              "id": "c-074",
               "leftValue": "={{ $json.headers['x-bridge-token'] }}",
               "rightValue": "={{ $env.BRIDGE_SHARED_TOKEN }}",
               "operator": {
@@ -42,7 +42,7 @@
         },
         "options": {}
       },
-      "id": "n-067",
+      "id": "n-075",
       "name": "校验导入口令",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -58,7 +58,7 @@
           },
           "conditions": [
             {
-              "id": "c-069",
+              "id": "c-077",
               "leftValue": "={{ $json.body.kind }}",
               "rightValue": "inventory",
               "operator": {
@@ -71,7 +71,7 @@
         },
         "options": {}
       },
-      "id": "n-070",
+      "id": "n-078",
       "name": "是库存吗",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -97,7 +97,7 @@
           "timeout": 120000
         }
       },
-      "id": "n-071",
+      "id": "n-079",
       "name": "库存汇总",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -123,7 +123,7 @@
           "timeout": 120000
         }
       },
-      "id": "n-072",
+      "id": "n-080",
       "name": "普通导入",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -133,7 +133,7 @@
       "parameters": {
         "jsCode": "const result = $input.first().json;\nconst body = $(\"接收导入文件\").first().json.body ?? {};\nconst ok = result.ok !== false;\nconst text = ok\n  ? `导入完成：${result.rows ?? 0} 行，新增 ${result.created ?? 0}，覆盖 ${result.updated ?? 0}。`\n  : `导入失败：${(result.issues ?? []).slice(0, 3).map((item) => item.message).join(\"；\") || \"未知原因\"}`;\nreturn [{ json: { text, ok, openId: String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim(), target: String(body.fileName ?? \"库存全量\") } }];"
       },
-      "id": "n-073",
+      "id": "n-081",
       "name": "组织导入结果",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -160,7 +160,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-075",
+      "id": "n-083",
       "name": "发导入通知",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -188,7 +188,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-076",
+      "id": "n-084",
       "name": "[子] 写导入日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,

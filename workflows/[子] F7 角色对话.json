@@ -25,7 +25,7 @@
           ]
         }
       },
-      "id": "n-043",
+      "id": "n-050",
       "name": "接收对话参数",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
@@ -35,7 +35,7 @@
       "parameters": {
         "jsCode": "const input = $('接收对话参数').first().json;\nconst prompts = {\n  A: \"你是运营助理。回答库存、销量、补货相关问题；只用给定数据，不知道就说不知道；不超过 200 字。\",\n  B: \"你是秘书助理。回答任务、日程、活动记录相关问题；语气简洁；不超过 200 字。\",\n  C: \"你是资料助理。基于知识库回答，给出出处；没有资料就说没有；不超过 200 字。\",\n};\nconst role = String(input.appRole ?? \"A\");\nreturn [{ json: { app: role, system: prompts[role] ?? prompts.A, user: String(input.text ?? \"\"), role, openId: String(input.openId ?? \"\") } }];"
       },
-      "id": "n-044",
+      "id": "n-051",
       "name": "选角色提示词",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -62,7 +62,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-045",
+      "id": "n-052",
       "name": "调模型",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -89,7 +89,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-046",
+      "id": "n-053",
       "name": "回复对话",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -117,7 +117,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-047",
+      "id": "n-054",
       "name": "[子] 写对话日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,

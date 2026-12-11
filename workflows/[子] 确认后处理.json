@@ -1,0 +1,217 @@
+{
+  "name": "[子] 确认后处理",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "approved",
+              "type": "boolean"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "openId",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "n-043",
+      "name": "接收确认结果",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst key = String(input.key ?? \"\");\nconst approved = input.approved === true;\nconst isRestock = key.startsWith(\"restock-\");\nconst date = isRestock ? key.slice(\"restock-\".length) : \"\";\nconst due = isRestock ? new Date(`${date}T18:00:00+08:00`).getTime() : 0;\nreturn [{ json: { key, approved, date, due: String(due), action: isRestock && approved ? \"createRestockTask\" : \"skip\" } }];"
+      },
+      "id": "n-044",
+      "name": "判断后续动作",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-045",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "createRestockTask",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-046",
+      "name": "要建补货任务吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 任务"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "create",
+            "summary": "=【高】补货清单 {{ $json.date }}",
+            "description": "=来源：系统\n补货清单已经确认，请按 07:00 消息执行。",
+            "due": "={{ String($json.due) }}",
+            "remindMinutes": 30,
+            "app": "B"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-047",
+      "name": "建补货任务",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "生成补货清单",
+            "target": "={{ $('判断后续动作').first().json.date }}",
+            "result": "成功",
+            "note": "已确认，已建补货任务"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-048",
+      "name": "[子] 写任务日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "补货确认",
+            "target": "={{ $('判断后续动作').first().json.key }}",
+            "result": "待确认",
+            "note": "未确认或不是补货确认，不建任务"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-049",
+      "name": "[子] 写跳过日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1300, 0]
+    }
+  ],
+  "connections": {
+    "判断后续动作": {
+      "main": [
+        [
+          {
+            "node": "要建补货任务吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "要建补货任务吗": {
+      "main": [
+        [
+          {
+            "node": "建补货任务",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "[子] 写跳过日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "建补货任务": {
+      "main": [
+        [
+          {
+            "node": "[子] 写任务日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收确认结果": {
+      "main": [
+        [
+          {
+            "node": "判断后续动作",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

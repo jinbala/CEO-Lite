@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "n-089",
+      "id": "n-096",
       "name": "每周一 07:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -22,7 +22,7 @@
       "parameters": {
         "jsCode": "const now = $now.setZone(\"Asia/Shanghai\");\nconst monday = now.minus({ weeks: 1 }).startOf(\"week\");\nconst sunday = monday.plus({ days: 6 });\nreturn [{ json: { from: monday.toFormat(\"yyyy-MM-dd\"), to: sunday.toFormat(\"yyyy-MM-dd\") } }];"
       },
-      "id": "n-090",
+      "id": "n-097",
       "name": "算上周区间",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -48,7 +48,7 @@
           "timeout": 60000
         }
       },
-      "id": "n-091",
+      "id": "n-098",
       "name": "取周报数字",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -58,7 +58,7 @@
       "parameters": {
         "jsCode": "const numbers = $input.first().json;\nconst range = $(\"算上周区间\").first().json;\nconst shop = numbers.shop ?? {};\nconst lines = [\n  `周报 ${range.from} ~ ${range.to}`,\n  `订单量 ${shop.orders ?? \"本周无数据\"}｜付款 ${shop.paidAmount ?? \"-\"}｜退款 ${shop.refundAmount ?? \"-\"}` ,\n  `活动：完成 ${numbers.tasks?.completed ?? 0}，未完成 ${numbers.tasks?.open ?? 0}` ,\n];\nreturn [{ json: {\n  system: \"你是秘书助理。把给定的周报数字写成 5 句话以内的中文摘要，不要编造数字，不要加标题。\",\n  user: lines.join(\"\\n\"),\n  kind: \"weekly\",\n  range,\n} }];"
       },
-      "id": "n-092",
+      "id": "n-099",
       "name": "组织周报",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -85,7 +85,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-093",
+      "id": "n-100",
       "name": "写周报摘要",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -112,7 +112,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-094",
+      "id": "n-101",
       "name": "发周报",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -138,7 +138,7 @@
           "timeout": 30000
         }
       },
-      "id": "n-095",
+      "id": "n-102",
       "name": "归档周报",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -166,7 +166,7 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "n-096",
+      "id": "n-103",
       "name": "[子] 写周报日志",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -234,6 +234,17 @@
         [
           {
             "node": "[子] 写周报日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "每周一 07:00": {
+      "main": [
+        [
+          {
+            "node": "算上周区间",
             "type": "main",
             "index": 0
           }
