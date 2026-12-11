@@ -1,0 +1,164 @@
+{
+  "name": "[F10] 导出监控",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "n-201",
+      "name": "每小时检查",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/bitable/read",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ table: 'import_log' }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "n-202",
+      "name": "读导入记录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.first().json.records ?? [];\nconst now = new Date();\nconst cutoff = now.getTime() - 24 * 60 * 60 * 1000;\nconst autoRows = rows.filter((row) => {\n  const fields = row.fields ?? {};\n  const source = String(fields['来源'] ?? '').trim();\n  const timestamp = Date.parse(String(fields['时间'] ?? ''));\n  return source === '自动' && Number.isFinite(timestamp) && timestamp >= cutoff;\n});\nconst store = $getWorkflowStaticData('global');\nconst lastAlert = Number(store.f10LastAlertAt ?? 0);\nif (autoRows.length > 0) {\n  delete store.f10LastAlertAt;\n}\nconst due = autoRows.length === 0 && now.getTime() - lastAlert >= 24 * 60 * 60 * 1000;\nif (due) {\n  store.f10LastAlertAt = now.getTime();\n}\nconst checkedAt = now.toISOString();\nconst text = `店小秘需要重新登录，或电脑没开。\\n最近 24 小时没有来源=自动的导出记录（检查时间 ${checkedAt}）。`;\nreturn [{ json: { action: due ? 'notify' : 'skip', due, autoCount: autoRows.length, checkedAt, text, openId: String($env.OWNER_OPEN_IDS ?? '').split(',')[0].trim() } }];"
+      },
+      "id": "n-203",
+      "name": "判断导出是否缺失",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-204",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "notify",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-205",
+      "name": "需要提醒吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "S",
+            "receiveId": "={{ $json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "={{ $json.text }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-206",
+      "name": "S 应用提醒重新登录",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "导出监控",
+            "target": "={{ $('判断导出是否缺失').first().json.checkedAt }}",
+            "result": "失败",
+            "note": "={{ String($('判断导出是否缺失').first().json.text).slice(0, 120) }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-207",
+      "name": "[子] 写导出监控日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1300, 0]
+    }
+  ],
+  "connections": {
+    "每小时检查": {
+      "main": [[{ "node": "读导入记录", "type": "main", "index": 0 }]]
+    },
+    "读导入记录": {
+      "main": [[{ "node": "判断导出是否缺失", "type": "main", "index": 0 }]]
+    },
+    "判断导出是否缺失": {
+      "main": [[{ "node": "需要提醒吗", "type": "main", "index": 0 }]]
+    },
+    "需要提醒吗": {
+      "main": [[{ "node": "S 应用提醒重新登录", "type": "main", "index": 0 }], []]
+    },
+    "S 应用提醒重新登录": {
+      "main": [[{ "node": "[子] 写导出监控日志", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": true
+}
