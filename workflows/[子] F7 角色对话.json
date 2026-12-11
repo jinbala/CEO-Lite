@@ -555,6 +555,71 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [2180, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-task-1",
+              "leftValue": "={{ $('整理问题').first().json.query }}",
+              "rightValue": "taskList",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f7-task-if",
+      "name": "是任务查询吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2180, 40]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 任务"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "query",
+            "app": "B",
+            "pageSize": 50
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f7-task-query",
+      "name": "查任务",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2400, -40]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $json;\nreturn [{ json: { context: JSON.stringify(result).slice(0, 8000) } }];"
+      },
+      "id": "f7-task-normalize",
+      "name": "整理任务",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2620, -40]
     }
   ],
   "connections": {
@@ -719,7 +784,7 @@
       "main": [
         [
           {
-            "node": "调查询",
+            "node": "是任务查询吗",
             "type": "main",
             "index": 0
           }
@@ -804,6 +869,46 @@
         [
           {
             "node": "写额度日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是任务查询吗": {
+      "main": [
+        [
+          {
+            "node": "查任务",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "调查询",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "查任务": {
+      "main": [
+        [
+          {
+            "node": "整理任务",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理任务": {
+      "main": [
+        [
+          {
+            "node": "调模型",
             "type": "main",
             "index": 0
           }
