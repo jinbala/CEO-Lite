@@ -58,6 +58,11 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
       # 工作流节点需要读 $env 里的 COMPUTE_BASE_URL/COMPUTE_AUTH_TOKEN/BRIDGE_SHARED_TOKEN
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      # M-08 模型调用、M-05 任务负责人、M-09 告警群（F9-08）
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      OWNER_OPEN_IDS: ${OWNER_OPEN_IDS}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL}
       DB_TYPE: sqlite
       N8N_RUNNERS_ENABLED: "true"
     ports:

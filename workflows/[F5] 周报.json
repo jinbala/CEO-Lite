@@ -1,0 +1,249 @@
+{
+  "name": "[F5] 周报",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "n-089",
+      "name": "每周一 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = $now.setZone(\"Asia/Shanghai\");\nconst monday = now.minus({ weeks: 1 }).startOf(\"week\");\nconst sunday = monday.plus({ days: 6 });\nreturn [{ json: { from: monday.toFormat(\"yyyy-MM-dd\"), to: sunday.toFormat(\"yyyy-MM-dd\") } }];"
+      },
+      "id": "n-090",
+      "name": "算上周区间",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/weekly/numbers",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $json.from, to: $json.to }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "n-091",
+      "name": "取周报数字",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const numbers = $input.first().json;\nconst range = $(\"算上周区间\").first().json;\nconst shop = numbers.shop ?? {};\nconst lines = [\n  `周报 ${range.from} ~ ${range.to}`,\n  `订单量 ${shop.orders ?? \"本周无数据\"}｜付款 ${shop.paidAmount ?? \"-\"}｜退款 ${shop.refundAmount ?? \"-\"}` ,\n  `活动：完成 ${numbers.tasks?.completed ?? 0}，未完成 ${numbers.tasks?.open ?? 0}` ,\n];\nreturn [{ json: {\n  system: \"你是秘书助理。把给定的周报数字写成 5 句话以内的中文摘要，不要编造数字，不要加标题。\",\n  user: lines.join(\"\\n\"),\n  kind: \"weekly\",\n  range,\n} }];"
+      },
+      "id": "n-092",
+      "name": "组织周报",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 模型调用"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "system": "={{ $json.system }}",
+            "user": "={{ $json.user }}",
+            "kind": "weekly",
+            "maxTokens": 500
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-093",
+      "name": "写周报摘要",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "S",
+            "receiveId": "={{ String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim() }}",
+            "receiveIdType": "open_id",
+            "text": "={{ $json.text }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-094",
+      "name": "发周报",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/bitable/append",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ table: 'weekly_archive', rows: [{ '周起止日期': `${$('算上周区间').first().json.from}~${$('算上周区间').first().json.to}`, '文档链接': '', '摘要': $('写周报摘要').first().json.text, '周起始日': $('算上周区间').first().json.from }] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "n-095",
+      "name": "归档周报",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1520, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "发送周报",
+            "target": "={{ `${$('算上周区间').first().json.from}~${$('算上周区间').first().json.to}` }}",
+            "result": "={{ $('写周报摘要').first().json.allowed === false ? '失败' : '成功' }}",
+            "note": "={{ String($('写周报摘要').first().json.text).slice(0, 80) }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-096",
+      "name": "[子] 写周报日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1740, 0]
+    }
+  ],
+  "connections": {
+    "算上周区间": {
+      "main": [
+        [
+          {
+            "node": "取周报数字",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取周报数字": {
+      "main": [
+        [
+          {
+            "node": "组织周报",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "组织周报": {
+      "main": [
+        [
+          {
+            "node": "写周报摘要",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "写周报摘要": {
+      "main": [
+        [
+          {
+            "node": "发周报",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发周报": {
+      "main": [
+        [
+          {
+            "node": "归档周报",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "归档周报": {
+      "main": [
+        [
+          {
+            "node": "[子] 写周报日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

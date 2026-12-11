@@ -1,0 +1,167 @@
+{
+  "name": "[子] 模型调用",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "system",
+              "type": "string"
+            },
+            {
+              "name": "user",
+              "type": "string"
+            },
+            {
+              "name": "kind",
+              "type": "string"
+            },
+            {
+              "name": "maxTokens",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "n-006",
+      "name": "接收模型参数",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst model = String($env.DEEPSEEK_MODEL || 'deepseek-chat');\nreturn [{ json: {\n  kind: String(input.kind ?? 'chat'),\n  body: {\n    model,\n    messages: [\n      { role: \"system\", content: String(input.system ?? \"\") },\n      { role: \"user\", content: String(input.user ?? \"\") },\n    ],\n    temperature: 0.3,\n    max_tokens: Number(input.maxTokens ?? 800),\n  },\n} }];"
+      },
+      "id": "n-007",
+      "name": "准备请求",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.deepseek.com/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.DEEPSEEK_API_KEY }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json; charset=utf-8"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "n-008",
+      "name": "调用模型",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/usage/record",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ usage: { promptCacheHitTokens: $json.usage?.prompt_cache_hit_tokens ?? 0, promptCacheMissTokens: $json.usage?.prompt_cache_miss_tokens ?? 0, outputTokens: $json.usage?.completion_tokens ?? 0 }, kind: $('准备请求').first().json.kind, at: new Date().toISOString() }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-009",
+      "name": "记录用量",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const answer = $(\"调用模型\").first().json;\nconst recorded = $(\"记录用量\").first().json;\nconst text = answer.choices?.[0]?.message?.content ?? \"\";\nreturn [{ json: {\n  text,\n  allowed: recorded.decision?.allowed ?? true,\n  cost: recorded.decision?.cost ?? 0,\n  reason: recorded.decision?.reason ?? \"\",\n} }];"
+      },
+      "id": "n-010",
+      "name": "汇总结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 0]
+    }
+  ],
+  "connections": {
+    "准备请求": {
+      "main": [
+        [
+          {
+            "node": "调用模型",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用模型": {
+      "main": [
+        [
+          {
+            "node": "记录用量",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "记录用量": {
+      "main": [
+        [
+          {
+            "node": "汇总结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收模型参数": {
+      "main": [
+        [
+          {
+            "node": "准备请求",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

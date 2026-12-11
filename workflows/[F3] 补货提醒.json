@@ -1,0 +1,214 @@
+{
+  "name": "[F3] 补货提醒",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "n-077",
+      "name": "每天 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: {\n  today: $now.setZone(\"Asia/Shanghai\").toFormat(\"yyyy-MM-dd\"),\n  openId: String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim(),\n} }];"
+      },
+      "id": "n-078",
+      "name": "准备计算参数",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/restock/calc",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ today: $json.today }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "n-079",
+      "name": "计算补货",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nconst date = $(\"准备计算参数\").first().json.today;\nconst openId = $(\"准备计算参数\").first().json.openId;\nconst items = result.items ?? [];\nconst head = result.expired\n  ? `补货提醒 ${date}\\n库存数据已过期（快照 ${result.snapshotDate ?? \"无\"}），先更新看板。`\n  : `补货提醒 ${date}｜数据日期 ${result.snapshotDate ?? date}`;\nconst lines = items.slice(0, 20).map((item, index) => `${index + 1}. ${item.skc} 库存 ${item.platformStock}｜日均 ${item.dailySales ?? \"-\"}｜建议补 ${item.suggestedQuantity ?? \"-\"}｜${item.band}`);\nconst tail = items.length === 0 ? \"今日无需补货（没有达到补货条件的 SKC）。\" : `共 ${items.length} 项，前 ${Math.min(items.length, 20)} 项如上。`;\nconst text = [head, ...lines, tail].join(\"\\n\");\nreturn [{ json: { text, openId, count: items.length, date, due: new Date(`${date}T18:00:00+08:00`).getTime() } }];"
+      },
+      "id": "n-080",
+      "name": "组织消息",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "S",
+            "receiveId": "={{ $json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "={{ $json.text }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-081",
+      "name": "发补货消息",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 任务"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "create",
+            "summary": "=【高】补货清单 {{ $('组织消息').first().json.date }}",
+            "description": "=来源：系统\n今日待补 {{ $('组织消息').first().json.count }} 项，详见 07:00 消息。",
+            "due": "={{ String($('组织消息').first().json.due) }}",
+            "remindMinutes": 30,
+            "app": "B"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-082",
+      "name": "建补货任务",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "生成补货清单",
+            "target": "={{ $('组织消息').first().json.date }}",
+            "result": "成功",
+            "note": "=补货 {{ $('组织消息').first().json.count }} 项"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-083",
+      "name": "[子] 写补货日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1520, 0]
+    }
+  ],
+  "connections": {
+    "准备计算参数": {
+      "main": [
+        [
+          {
+            "node": "计算补货",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "计算补货": {
+      "main": [
+        [
+          {
+            "node": "组织消息",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "组织消息": {
+      "main": [
+        [
+          {
+            "node": "发补货消息",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发补货消息": {
+      "main": [
+        [
+          {
+            "node": "建补货任务",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "建补货任务": {
+      "main": [
+        [
+          {
+            "node": "[子] 写补货日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

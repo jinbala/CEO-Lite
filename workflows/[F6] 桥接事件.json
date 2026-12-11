@@ -5,89 +5,181 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "bridge-event",
-        "responseMode": "responseNode",
-        "options": { "rawBody": false }
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": false,
+          "responseCode": 200
+        },
+        "responseData": "={\"ok\":true}"
       },
-      "id": "b3a3c001-0000-4000-8000-000000000001",
+      "id": "n-048",
       "name": "接收桥接事件",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [0, 0],
+      "position": [200, 0],
       "webhookId": "b3a3c001-0000-4000-8000-0000000000aa"
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
           "conditions": [
             {
-              "id": "cond-token",
+              "id": "c-049",
               "leftValue": "={{ $json.headers['x-bridge-token'] }}",
               "rightValue": "={{ $env.BRIDGE_SHARED_TOKEN }}",
-              "operator": { "type": "string", "operation": "equals" }
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
             }
           ],
           "combinator": "and"
         },
         "options": {}
       },
-      "id": "b3a3c001-0000-4000-8000-000000000002",
+      "id": "n-050",
       "name": "校验共享口令",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [220, 0]
-    },
-    {
-      "parameters": { "respondWith": "json", "responseBody": "={\"ok\":true}", "options": {} },
-      "id": "b3a3c001-0000-4000-8000-000000000003",
-      "name": "应答已收到",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [440, -80]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={\"ok\":false,\"error\":\"bad token\"}",
-        "options": { "responseCode": 401 }
-      },
-      "id": "b3a3c001-0000-4000-8000-000000000008",
-      "name": "应答口令错误",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [440, 260]
+      "position": [420, 0]
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
           "conditions": [
             {
-              "id": "cond-type",
+              "id": "c-053",
               "leftValue": "={{ $json.body.type }}",
-              "rightValue": "message",
-              "operator": { "type": "string", "operation": "equals" }
+              "rightValue": "cardAction",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
             }
           ],
           "combinator": "and"
         },
         "options": {}
       },
-      "id": "b3a3c001-0000-4000-8000-000000000004",
-      "name": "只看文本消息",
+      "id": "n-054",
+      "name": "判断事件类型",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [440, 120]
+      "position": [1080, 0]
     },
     {
       "parameters": {
-        "jsCode": "// 只做编排：把桥接事件整理成回复参数，不写业务逻辑（E-01）\nconst body = $input.first().json.body;\nconst text = String(body.text ?? '').trim();\nlet reply;\nif (text === '') {\n  reply = '已收到（空消息）';\n} else if (text === '/ping') {\n  reply = 'pong';\n} else {\n  reply = `收到：${text.slice(0, 50)}`;\n}\nconst receiveId = body.chatId || body.openId;\nreturn [{ json: { app: body.appRole, receiveId, receiveIdType: body.chatId ? 'chat_id' : 'open_id', text: reply, role: body.appRole, action: '回复消息', target: receiveId, note: `收到：${text.slice(0, 50)}` } }];"
+        "jsCode": "const body = $input.first().json.body;\nreturn [{ json: { action: body.action ?? {}, openId: body.openId ?? \"\", appRole: body.appRole ?? \"A\" } }];"
       },
-      "id": "b3a3c001-0000-4000-8000-000000000005",
+      "id": "n-055",
+      "name": "整理确认参数",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, -200]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 确认结果"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $json.action }}",
+            "openId": "={{ $json.openId }}",
+            "appRole": "={{ $json.appRole }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-056",
+      "name": "[子] 确认结果",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1520, -200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-057",
+              "leftValue": "={{ $json.body.type }}",
+              "rightValue": "message",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-058",
+      "name": "只看文本消息",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1740, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-059",
+              "leftValue": "={{ $json.body.text }}",
+              "rightValue": "/",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-060",
+      "name": "判断指令",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1960, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 只做编排：把桥接事件整理成回复参数，不写业务逻辑（E-01）\nconst body = $input.first().json.body;\nconst text = String(body.text ?? '').trim();\nlet reply;\nif (text === '') {\n  reply = '已收到（空消息）';\n} else if (text === '/ping') {\n  reply = 'pong';\n} else {\n  reply = `收到：${text.slice(0, 50)}`;\n}\nconst receiveId = body.chatId || body.openId;\nreturn [{ json: { app: body.appRole, receiveId, receiveIdType: body.chatId ? \"chat_id\" : \"open_id\", text: reply, role: body.appRole, action: \"回复消息\", target: receiveId, note: `收到：${text.slice(0, 50)}` } }];"
+      },
+      "id": "n-061",
       "name": "整理回复",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [660, 120]
+      "position": [2180, 0]
     },
     {
       "parameters": {
@@ -97,14 +189,24 @@
           "mode": "name",
           "cachedResultName": "[子] 发消息"
         },
-        "workflowInputs": { "mappingMode": "defineBelow", "value": {} },
-        "options": { "waitForSubWorkflow": false }
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $json.app }}",
+            "receiveId": "={{ $json.receiveId }}",
+            "receiveIdType": "={{ $json.receiveIdType }}",
+            "text": "={{ $json.text }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "b3a3c001-0000-4000-8000-000000000006",
+      "id": "n-062",
       "name": "[子] 发消息",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [880, 120]
+      "position": [2400, 0]
     },
     {
       "parameters": {
@@ -114,29 +216,163 @@
           "mode": "name",
           "cachedResultName": "[子] 写日志"
         },
-        "workflowInputs": { "mappingMode": "defineBelow", "value": {} },
-        "options": { "waitForSubWorkflow": false }
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "={{ $('整理回复').first().json.role }}",
+            "action": "={{ $('整理回复').first().json.action }}",
+            "target": "={{ $('整理回复').first().json.target }}",
+            "result": "成功",
+            "note": "={{ $('整理回复').first().json.note }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "b3a3c001-0000-4000-8000-000000000007",
+      "id": "n-063",
       "name": "[子] 写日志（M-06）",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1100, 120]
+      "position": [2620, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] F7 角色对话"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "appRole": "={{ $json.body.appRole }}",
+            "openId": "={{ $json.body.openId }}",
+            "text": "={{ $json.body.text }}",
+            "chatId": "={{ $json.body.chatId }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-064",
+      "name": "[子] F7 角色对话",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2840, 200]
     }
   ],
   "connections": {
-    "接收桥接事件": { "main": [[{ "node": "校验共享口令", "type": "main", "index": 0 }]] },
     "校验共享口令": {
       "main": [
-        [{ "node": "应答已收到", "type": "main", "index": 0 }],
-        [{ "node": "应答口令错误", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "判断事件类型",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     },
-    "应答已收到": { "main": [[{ "node": "只看文本消息", "type": "main", "index": 0 }]] },
-    "只看文本消息": { "main": [[{ "node": "整理回复", "type": "main", "index": 0 }], []] },
-    "整理回复": { "main": [[{ "node": "[子] 发消息", "type": "main", "index": 0 }]] },
-    "[子] 发消息": { "main": [[{ "node": "[子] 写日志（M-06）", "type": "main", "index": 0 }]] }
+    "判断事件类型": {
+      "main": [
+        [
+          {
+            "node": "整理确认参数",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "只看文本消息",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理确认参数": {
+      "main": [
+        [
+          {
+            "node": "[子] 确认结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "只看文本消息": {
+      "main": [
+        [
+          {
+            "node": "判断指令",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "判断指令": {
+      "main": [
+        [
+          {
+            "node": "整理回复",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "[子] F7 角色对话",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理回复": {
+      "main": [
+        [
+          {
+            "node": "[子] 发消息",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[子] 发消息": {
+      "main": [
+        [
+          {
+            "node": "[子] 写日志（M-06）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收桥接事件": {
+      "main": [
+        [
+          {
+            "node": "校验共享口令",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
   "active": false
 }

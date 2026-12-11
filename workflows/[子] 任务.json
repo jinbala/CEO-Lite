@@ -1,0 +1,248 @@
+{
+  "name": "[子] 任务",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "summary",
+              "type": "string"
+            },
+            {
+              "name": "description",
+              "type": "string"
+            },
+            {
+              "name": "due",
+              "type": "string"
+            },
+            {
+              "name": "remindMinutes",
+              "type": "number"
+            },
+            {
+              "name": "taskGuid",
+              "type": "string"
+            },
+            {
+              "name": "app",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "n-011",
+      "name": "接收任务参数",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/feishu/token?app={{ $json.app || 'B' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "n-012",
+      "name": "取应用令牌",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('接收任务参数').first().json;\nconst owner = String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim();\nconst base = \"https://open.feishu.cn/open-apis/task/v2\";\nconst action = String(input.action ?? \"create\");\nif (action === \"complete\") {\n  return [{ json: { action, method: \"PATCH\", url: `${base}/tasks/${input.taskGuid}`, body: { task: { completed_at: String(Date.now()) }, update_fields: [\"completed_at\"] } } }];\n}\nif (action === \"query\") {\n  return [{ json: { action, method: \"GET\", url: `${base}/tasks?page_size=50&completed=false`, body: null } }];\n}\nconst due = input.due ? String(input.due) : String(Date.now() + 86400000);\nreturn [{ json: { action, method: \"POST\", url: `${base}/tasks`, body: {\n  summary: String(input.summary ?? \"\"),\n  description: String(input.description ?? \"\"),\n  due: { timestamp: due, is_all_day: false },\n  reminders: [{ relative_fire_minute: Number(input.remindMinutes ?? 30) }],\n  members: [{ id: owner, type: \"user\", role: \"assignee\" }],\n} } }];"
+      },
+      "id": "n-013",
+      "name": "整理请求",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-014",
+              "leftValue": "={{ $json.method }}",
+              "rightValue": "GET",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-015",
+      "name": "是查询吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $('取应用令牌').first().json.token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "n-016",
+      "name": "查询任务",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $('取应用令牌').first().json.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "n-017",
+      "name": "调用任务接口",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json;\nconst action = $(\"接收任务参数\").first().json.action ?? \"create\";\nconst raw = body.data?.items ?? (body.data?.task ? [body.data.task] : []);\nconst tasks = raw.map((task) => ({\n  guid: task.guid,\n  summary: task.summary,\n  completed: String(task.completed_at ?? \"0\") !== \"0\",\n  due: task.due?.timestamp ?? \"\",\n}));\nreturn [{ json: { ok: body.code === 0, action, count: tasks.length, tasks, msg: body.msg ?? \"\" } }];"
+      },
+      "id": "n-018",
+      "name": "整理结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1520, 0]
+    }
+  ],
+  "connections": {
+    "取应用令牌": {
+      "main": [
+        [
+          {
+            "node": "整理请求",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理请求": {
+      "main": [
+        [
+          {
+            "node": "是查询吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是查询吗": {
+      "main": [
+        [
+          {
+            "node": "查询任务",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "调用任务接口",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "查询任务": {
+      "main": [
+        [
+          {
+            "node": "整理结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用任务接口": {
+      "main": [
+        [
+          {
+            "node": "整理结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收任务参数": {
+      "main": [
+        [
+          {
+            "node": "取应用令牌",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

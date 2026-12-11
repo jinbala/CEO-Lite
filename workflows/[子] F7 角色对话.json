@@ -1,0 +1,178 @@
+{
+  "name": "[子] F7 角色对话",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "appRole",
+              "type": "string"
+            },
+            {
+              "name": "openId",
+              "type": "string"
+            },
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "chatId",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "n-043",
+      "name": "接收对话参数",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('接收对话参数').first().json;\nconst prompts = {\n  A: \"你是运营助理。回答库存、销量、补货相关问题；只用给定数据，不知道就说不知道；不超过 200 字。\",\n  B: \"你是秘书助理。回答任务、日程、活动记录相关问题；语气简洁；不超过 200 字。\",\n  C: \"你是资料助理。基于知识库回答，给出出处；没有资料就说没有；不超过 200 字。\",\n};\nconst role = String(input.appRole ?? \"A\");\nreturn [{ json: { app: role, system: prompts[role] ?? prompts.A, user: String(input.text ?? \"\"), role, openId: String(input.openId ?? \"\") } }];"
+      },
+      "id": "n-044",
+      "name": "选角色提示词",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 模型调用"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "system": "={{ $json.system }}",
+            "user": "={{ $json.user }}",
+            "kind": "chat",
+            "maxTokens": 600
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-045",
+      "name": "调模型",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $('选角色提示词').first().json.app }}",
+            "receiveId": "={{ $('选角色提示词').first().json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "={{ $json.text }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-046",
+      "name": "回复对话",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "={{ $('选角色提示词').first().json.role }}",
+            "action": "回复对话",
+            "target": "={{ $('选角色提示词').first().json.openId }}",
+            "result": "={{ $json.allowed === false ? '失败' : '成功' }}",
+            "note": "={{ String($json.text).slice(0, 80) }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-047",
+      "name": "[子] 写对话日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1080, 0]
+    }
+  ],
+  "connections": {
+    "选角色提示词": {
+      "main": [
+        [
+          {
+            "node": "调模型",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调模型": {
+      "main": [
+        [
+          {
+            "node": "回复对话",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "回复对话": {
+      "main": [
+        [
+          {
+            "node": "[子] 写对话日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收对话参数": {
+      "main": [
+        [
+          {
+            "node": "选角色提示词",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

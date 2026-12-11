@@ -1,0 +1,173 @@
+{
+  "name": "[子] 确认结果",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action",
+              "type": "object"
+            },
+            {
+              "name": "openId",
+              "type": "string"
+            },
+            {
+              "name": "appRole",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "n-038",
+      "name": "接收卡片回调",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('接收卡片回调').first().json;\nconst value = input.action?.value ?? {};\nconst key = String(value.key ?? \"\");\nconst choice = String(value.choice ?? \"no\");\nconst status = choice === \"yes\" ? \"approved\" : \"rejected\";\nreturn [{ json: { key, status, app: input.appRole || \"A\", openId: String(input.openId ?? \"\"), reply: status === \"approved\" ? \"已确认，开始执行。\" : \"已取消。\" } }];"
+      },
+      "id": "n-039",
+      "name": "解析选择",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: `confirm.${$json.key}`, value: { status: $json.status, at: new Date().toISOString() }, ttlSeconds: 86400 }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "n-040",
+      "name": "记确认结果",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "={{ $json.app }}",
+            "receiveId": "={{ $json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "={{ $json.reply }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-041",
+      "name": "回执",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "确认结果",
+            "target": "={{ $('解析选择').first().json.key }}",
+            "result": "成功",
+            "note": "={{ $('解析选择').first().json.status }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-042",
+      "name": "[子] 写确认日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1080, 0]
+    }
+  ],
+  "connections": {
+    "解析选择": {
+      "main": [
+        [
+          {
+            "node": "记确认结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "记确认结果": {
+      "main": [
+        [
+          {
+            "node": "回执",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "回执": {
+      "main": [
+        [
+          {
+            "node": "[子] 写确认日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收卡片回调": {
+      "main": [
+        [
+          {
+            "node": "解析选择",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

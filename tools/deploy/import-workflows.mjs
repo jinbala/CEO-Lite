@@ -83,16 +83,32 @@ const ids = listWorkflows();
 console.log(`workflow ids: ${[...ids.entries()].map(([k, v]) => `${k}=${v}`).join(', ')}`);
 
 // n8n 2.x：被引用的子流程必须先发布，主流程才能激活。
+// 子流程之间有依赖（F7 → 模型调用/发消息/写日志），按依赖一趟趟发，直到不再前进。
+const subPublished = new Set();
+for (let pass = 0; pass < 4; pass += 1) {
+  let progressed = false;
+  for (const file of subFlows) {
+    const name = file.replace(/\.json$/, '');
+    if (subPublished.has(name)) continue;
+    const id = listWorkflows().get(name);
+    if (id === undefined) continue;
+    try {
+      n8n(['publish:workflow', `--id=${id}`]);
+      subPublished.add(name);
+      progressed = true;
+      console.log(`published sub: ${name} (${id})`);
+    } catch {
+      // 依赖还没发布，下一趟再试
+    }
+  }
+  if (!progressed) break;
+}
 for (const file of subFlows) {
   const name = file.replace(/\.json$/, '');
-  const id = ids.get(name);
-  if (id === undefined) {
-    console.error(`导入后找不到子流程：${name}`);
+  if (!subPublished.has(name)) {
+    console.error(`子流程发布失败：${name}`);
     process.exitCode = 1;
-    continue;
   }
-  n8n(['publish:workflow', `--id=${id}`]);
-  console.log(`published sub: ${name} (${id})`);
 }
 
 const subIds = new Map();

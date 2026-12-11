@@ -2,12 +2,42 @@
   "name": "[子] 写日志",
   "nodes": [
     {
-      "parameters": { "inputSource": "passthrough" },
-      "id": "b1a1c001-0000-4000-8000-000000000001",
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "role",
+              "type": "string"
+            },
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "target",
+              "type": "string"
+            },
+            {
+              "name": "result",
+              "type": "string"
+            },
+            {
+              "name": "note",
+              "type": "string"
+            },
+            {
+              "name": "link",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "n-004",
       "name": "接收日志参数",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
-      "position": [0, 0]
+      "position": [200, 0]
     },
     {
       "parameters": {
@@ -16,24 +46,42 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ table: 'activity_log', rows: [{ '时间': $now.toISO(), '角色': $json.role || '系统', '动作': $json.action || '', '对象': $json.target || '', '结果': $json.result || '成功', '说明': $json.note || '', '关联链接': $json.link || '' }] }) }}",
-        "options": { "timeout": 10000 }
+        "options": {
+          "timeout": 15000
+        }
       },
-      "id": "b1a1c001-0000-4000-8000-000000000002",
+      "id": "n-005",
       "name": "追加活动日志",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [220, 0]
+      "position": [420, 0]
     }
   ],
   "connections": {
-    "接收日志参数": { "main": [[{ "node": "追加活动日志", "type": "main", "index": 0 }]] }
+    "接收日志参数": {
+      "main": [
+        [
+          {
+            "node": "追加活动日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
   "active": false
 }

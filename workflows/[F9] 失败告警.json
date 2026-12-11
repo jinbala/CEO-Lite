@@ -1,0 +1,107 @@
+{
+  "name": "[F9] 失败告警",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n-097",
+      "name": "工作流出错",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst workflow = input.workflow?.name ?? \"未知工作流\";\nconst message = input.execution?.error?.message ?? input.error?.message ?? \"未知错误\";\nconst lastNode = input.execution?.lastNodeExecuted ?? \"\";\nreturn [{ json: {\n  code: `workflow.${workflow}.${lastNode || \"unknown\"}`.replace(/\\s+/g, \"_\"),\n  title: `${workflow} 执行失败`,\n  detail: `${lastNode ? `节点：${lastNode}\\n` : \"\"}${String(message).slice(0, 300)}`,\n  target: workflow,\n  note: String(message).slice(0, 200),\n} }];"
+      },
+      "id": "n-098",
+      "name": "整理错误",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 告警"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "code": "={{ $json.code }}",
+            "title": "={{ $json.title }}",
+            "detail": "={{ $json.detail }}",
+            "recovered": false
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-099",
+      "name": "发失败告警",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "失败告警",
+            "target": "={{ $('整理错误').first().json.target }}",
+            "result": "成功",
+            "note": "={{ String($('整理错误').first().json.note).slice(0, 120) }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-100",
+      "name": "[子] 写告警日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [860, 0]
+    }
+  ],
+  "connections": {
+    "整理错误": {
+      "main": [
+        [
+          {
+            "node": "发失败告警",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发失败告警": {
+      "main": [
+        [
+          {
+            "node": "[子] 写告警日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

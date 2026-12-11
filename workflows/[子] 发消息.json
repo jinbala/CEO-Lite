@@ -2,12 +2,42 @@
   "name": "[子] 发消息",
   "nodes": [
     {
-      "parameters": { "inputSource": "passthrough" },
-      "id": "b2a2c001-0000-4000-8000-000000000001",
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "app",
+              "type": "string"
+            },
+            {
+              "name": "receiveId",
+              "type": "string"
+            },
+            {
+              "name": "receiveIdType",
+              "type": "string"
+            },
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "msgType",
+              "type": "string"
+            },
+            {
+              "name": "card",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "n-001",
       "name": "接收消息参数",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
-      "position": [0, 0]
+      "position": [200, 0]
     },
     {
       "parameters": {
@@ -16,44 +46,80 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
           ]
         },
-        "options": { "timeout": 10000 }
+        "options": {
+          "timeout": 20000
+        }
       },
-      "id": "b2a2c001-0000-4000-8000-000000000002",
+      "id": "n-002",
       "name": "取应用令牌",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [220, 0]
+      "position": [420, 0]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type={{ $('接收消息参数').item.json.receiveIdType || 'open_id' }}",
+        "url": "=https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type={{ $('接收消息参数').first().json.receiveIdType || 'open_id' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $('取应用令牌').item.json.token }}" },
-            { "name": "content-type", "value": "application/json; charset=utf-8" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $('取应用令牌').first().json.token }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json; charset=utf-8"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ receive_id: $('接收消息参数').item.json.receiveId, msg_type: 'text', content: JSON.stringify({ text: $('接收消息参数').item.json.text }) }) }}",
-        "options": { "timeout": 10000 }
+        "jsonBody": "={{ JSON.stringify({ receive_id: $('接收消息参数').first().json.receiveId, msg_type: $('接收消息参数').first().json.msgType || 'text', content: $('接收消息参数').first().json.msgType === 'interactive' ? JSON.stringify($('接收消息参数').first().json.card) : JSON.stringify({ text: $('接收消息参数').first().json.text }) }) }}",
+        "options": {
+          "timeout": 20000
+        }
       },
-      "id": "b2a2c001-0000-4000-8000-000000000003",
+      "id": "n-003",
       "name": "发送飞书消息",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 0]
+      "position": [640, 0]
     }
   ],
   "connections": {
-    "接收消息参数": { "main": [[{ "node": "取应用令牌", "type": "main", "index": 0 }]] },
-    "取应用令牌": { "main": [[{ "node": "发送飞书消息", "type": "main", "index": 0 }]] }
+    "取应用令牌": {
+      "main": [
+        [
+          {
+            "node": "发送飞书消息",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收消息参数": {
+      "main": [
+        [
+          {
+            "node": "取应用令牌",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
   "active": false
 }

@@ -1,0 +1,202 @@
+{
+  "name": "[子] 请求确认",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "actionKey",
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "type": "string"
+            },
+            {
+              "name": "detail",
+              "type": "string"
+            },
+            {
+              "name": "receiveId",
+              "type": "string"
+            },
+            {
+              "name": "app",
+              "type": "string"
+            },
+            {
+              "name": "ttlMinutes",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "n-032",
+      "name": "接收确认参数",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/feishu/token?app={{ $json.app || 'A' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "n-033",
+      "name": "取确认令牌",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('接收确认参数').first().json;\nconst key = String(input.actionKey ?? `confirm-${Date.now()}`);\nconst card = {\n  config: { wide_screen_mode: true },\n  header: { title: { tag: \"plain_text\", content: String(input.title ?? \"请确认\") } },\n  elements: [\n    { tag: \"div\", text: { tag: \"lark_md\", content: String(input.detail ?? \"\") } },\n    { tag: \"action\", actions: [\n      { tag: \"button\", text: { tag: \"plain_text\", content: \"确认\" }, type: \"primary\", value: { key, choice: \"yes\" } },\n      { tag: \"button\", text: { tag: \"plain_text\", content: \"取消\" }, type: \"default\", value: { key, choice: \"no\" } },\n    ] },\n  ],\n};\nreturn [{ json: { key, card, receiveId: String(input.receiveId || String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim()), ttlMinutes: Number(input.ttlMinutes ?? 1440) } }];"
+      },
+      "id": "n-034",
+      "name": "拼确认卡片",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "A",
+            "receiveId": "={{ $json.receiveId }}",
+            "receiveIdType": "open_id",
+            "msgType": "interactive",
+            "card": "={{ $json.card }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-035",
+      "name": "发确认卡片",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/state/put",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: `confirm.${$('拼确认卡片').first().json.key}`, value: { status: 'pending', at: new Date().toISOString() }, ttlSeconds: $('拼确认卡片').first().json.ttlMinutes * 60 }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "n-036",
+      "name": "记确认状态",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { actionKey: $(\"拼确认卡片\").first().json.key, status: \"pending\" } }];"
+      },
+      "id": "n-037",
+      "name": "返回待确认",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 0]
+    }
+  ],
+  "connections": {
+    "取确认令牌": {
+      "main": [
+        [
+          {
+            "node": "拼确认卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拼确认卡片": {
+      "main": [
+        [
+          {
+            "node": "发确认卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发确认卡片": {
+      "main": [
+        [
+          {
+            "node": "记确认状态",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "记确认状态": {
+      "main": [
+        [
+          {
+            "node": "返回待确认",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收确认参数": {
+      "main": [
+        [
+          {
+            "node": "取确认令牌",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}

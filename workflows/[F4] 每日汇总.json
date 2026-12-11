@@ -1,0 +1,153 @@
+{
+  "name": "[F4] 每日汇总",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "n-084",
+      "name": "每天 07:00 汇总",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/bitable/read",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ table: \"activity_log\" }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "n-085",
+      "name": "读活动日志",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.first().json.records ?? [];\nconst yesterday = $now.setZone(\"Asia/Shanghai\").minus({ days: 1 }).toFormat(\"yyyy-MM-dd\");\nconst ofDay = rows.filter((row) => String(row.fields?.[\"时间\"] ?? \"\").slice(0, 10) === yesterday);\nconst count = (value) => ofDay.filter((row) => String(row.fields?.[\"结果\"] ?? \"\") === value).length;\nconst byRole = {};\nfor (const row of ofDay) {\n  const role = String(row.fields?.[\"角色\"] ?? \"未知\");\n  byRole[role] = (byRole[role] ?? 0) + 1;\n}\nconst roleText = Object.entries(byRole).map(([role, n]) => `${role} ${n}`).join(\"｜\") || \"无\";\nconst text = [\n  `每日汇总 ${yesterday}`,\n  `活动 ${ofDay.length} 条：成功 ${count(\"成功\")}｜失败 ${count(\"失败\")}｜待确认 ${count(\"待确认\")}`,\n  `角色分布：${roleText}`,\n].join(\"\\n\");\nreturn [{ json: { text, day: yesterday, openId: String($env.OWNER_OPEN_IDS ?? \"\").split(\",\")[0].trim() } }];"
+      },
+      "id": "n-086",
+      "name": "统计昨日",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 发消息"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "app": "S",
+            "receiveId": "={{ $json.openId }}",
+            "receiveIdType": "open_id",
+            "text": "={{ $json.text }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-087",
+      "name": "发汇总",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [860, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "name",
+          "cachedResultName": "[子] 写日志"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "系统",
+            "action": "每日汇总",
+            "target": "={{ $('统计昨日').first().json.day }}",
+            "result": "成功",
+            "note": "={{ String($('统计昨日').first().json.text).slice(0, 120) }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "n-088",
+      "name": "[子] 写汇总日志",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1080, 0]
+    }
+  ],
+  "connections": {
+    "读活动日志": {
+      "main": [
+        [
+          {
+            "node": "统计昨日",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "统计昨日": {
+      "main": [
+        [
+          {
+            "node": "发汇总",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发汇总": {
+      "main": [
+        [
+          {
+            "node": "[子] 写汇总日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
+  "active": false
+}
