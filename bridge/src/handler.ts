@@ -1,9 +1,11 @@
+import { setImmediate } from 'node:timers/promises';
 import type { LogFields, Logger } from '../../compute/src/core/logger.js';
 import {
   type AppRole,
   type BridgeEvent,
   type BridgePayload,
   buildForwardPayload,
+  confirmationActionSchema,
   decideDedupe,
   dedupeKey,
   normalizeEvent,
@@ -15,6 +17,10 @@ import { describeError } from './json.js';
 import type { StateClient } from './state-client.js';
 
 export type HandleOutcome = 'invalid' | 'ignored' | 'duplicate' | 'forwarded' | 'timeout';
+
+export interface CardActionAck {
+  toast?: { type: 'info'; content: string };
+}
 
 /** 3 秒硬性应答（F6-04、EP-F6-07）：留 500ms 余量给 SDK 与网络。 */
 export const ANSWER_DEADLINE_MS = 2500;
@@ -35,6 +41,8 @@ export interface BridgeHandlerDeps {
 
 export interface BridgeHandler {
   handle(raw: unknown): Promise<HandleOutcome>;
+  /** 不等待状态服务或 n8n；SDK 直接将此内容用作卡片回调应答。 */
+  handleCardAction(raw: unknown): CardActionAck;
   /** 等待后台转发收尾（优雅退出、测试用）。 */
   pending(): Promise<void>;
 }
@@ -66,6 +74,7 @@ export function createBridgeHandler(deps: BridgeHandlerDeps): BridgeHandler {
   const deadlineMs = deps.deadlineMs ?? ANSWER_DEADLINE_MS;
   const ttlSeconds = deps.stateTtlSeconds ?? 7 * 24 * 60 * 60;
   const inflight = new Set<Promise<void>>();
+  const checking = new Set<string>();
 
   const track = (task: Promise<void>): void => {
     inflight.add(task);
@@ -147,7 +156,7 @@ export function createBridgeHandler(deps: BridgeHandlerDeps): BridgeHandler {
     track(task);
   };
 
-  const processEvent = async (event: BridgeEvent): Promise<HandleOutcome> => {
+  const checkAndForward = async (event: BridgeEvent): Promise<HandleOutcome> => {
     const key = dedupeKey(event.eventId);
     let decision: 'forward' | 'skip';
     try {
@@ -196,35 +205,74 @@ export function createBridgeHandler(deps: BridgeHandlerDeps): BridgeHandler {
     return 'forwarded';
   };
 
+  const processEvent = async (event: BridgeEvent): Promise<HandleOutcome> => {
+    if (checking.has(event.eventId)) return 'duplicate';
+    checking.add(event.eventId);
+    try {
+      return await checkAndForward(event);
+    } finally {
+      checking.delete(event.eventId);
+    }
+  };
+
+  const accept = (raw: unknown, type: BridgeEvent['type']): BridgeEvent | 'invalid' | 'ignored' => {
+    const event = normalizeEvent(raw, clock());
+    if (event === null || event.type !== type) {
+      deps.logger.warn({ event: 'bridge.event_invalid', appRole: deps.appRole });
+      return 'invalid';
+    }
+    if (!shouldHandle(event, deps.ownerOpenIds)) {
+      deps.logger.debug({
+        event: 'bridge.event_ignored',
+        eventId: event.eventId,
+        eventType: event.type,
+        appRole: deps.appRole,
+      });
+      return 'ignored';
+    }
+    // 当前 n8n 的卡片分支只接 M-07；未知按钮不能交给默认按驳回解释的旧流程。
+    if (type === 'cardAction' && !confirmationActionSchema.safeParse(event.action).success) {
+      deps.logger.warn({ event: 'bridge.confirmation_invalid', eventId: event.eventId });
+      return 'invalid';
+    }
+    return event;
+  };
+
   return {
     async handle(raw: unknown): Promise<HandleOutcome> {
-      const event = normalizeEvent(raw, clock());
-      if (event === null) {
-        deps.logger.warn({ event: 'bridge.event_invalid', appRole: deps.appRole });
-        return 'invalid';
-      }
-      const normalized = event;
-      if (!shouldHandle(normalized, deps.ownerOpenIds)) {
-        deps.logger.debug({
-          event: 'bridge.event_ignored',
-          eventId: normalized.eventId,
-          eventType: normalized.type,
-          appRole: deps.appRole,
-        });
-        return 'ignored';
-      }
-      return await withDeadline(processEvent(normalized), deadlineMs, () => {
+      const event = accept(raw, 'message');
+      if (typeof event === 'string') return event;
+      return await withDeadline(processEvent(event), deadlineMs, () => {
         deps.logger.warn({
           event: 'bridge.answer_deadline_exceeded',
-          eventId: normalized.eventId,
+          eventId: event.eventId,
           appRole: deps.appRole,
           deadlineMs,
         });
       });
     },
 
+    handleCardAction(raw: unknown): CardActionAck {
+      const event = accept(raw, 'cardAction');
+      if (typeof event === 'string') return {};
+      track(
+        setImmediate()
+          .then(() => processEvent(event))
+          .then(() => undefined)
+          .catch((error: unknown) => {
+            deps.logger.error({
+              event: 'bridge.handler_failed',
+              eventId: event.eventId,
+              appRole: deps.appRole,
+              error: describeError(error),
+            });
+          }),
+      );
+      return { toast: { type: 'info', content: '处理中' } };
+    },
+
     async pending(): Promise<void> {
-      await Promise.all([...inflight]);
+      while (inflight.size > 0) await Promise.all([...inflight]);
     },
   };
 }

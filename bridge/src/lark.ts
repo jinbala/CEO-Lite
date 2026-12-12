@@ -1,10 +1,11 @@
 import { EventDispatcher, WSClient } from '@larksuiteoapi/node-sdk';
 import type { Logger } from '../../compute/src/core/logger.js';
+import type { CardActionAck } from './handler.js';
 import { describeError } from './json.js';
 
 export interface LarkEventHandlers {
   onMessage(raw: unknown): Promise<void>;
-  onCardAction(raw: unknown): Promise<void>;
+  onCardAction(raw: unknown): CardActionAck;
 }
 
 export interface LarkConnection {
@@ -66,7 +67,7 @@ async function runSafely(
 
 /**
  * 每个飞书应用一条长连接（F6-01、F6-03）。
- * 事件处理放在后台跑并且立即返回 {}，保证飞书 3 秒内拿到应答（F6-04、EP-F6-07）。
+ * 消息立即返回空应答，卡片立即返回接入回执；都不等待 n8n（F6-04、EP-F6-07）。
  */
 export function createLarkConnection(options: LarkConnectionOptions): LarkConnection {
   const WsClientCtor = WSClient as unknown as WsClientConstructor;
@@ -86,9 +87,13 @@ export function createLarkConnection(options: LarkConnectionOptions): LarkConnec
           void runSafely(handlers.onMessage, data, options.logger);
           return {};
         },
-        'card.action.trigger': (data: unknown) => {
-          void runSafely(handlers.onCardAction, data, options.logger);
-          return {};
+        'card.action.trigger': (data: unknown): CardActionAck => {
+          try {
+            return handlers.onCardAction(data);
+          } catch (error) {
+            options.logger.error({ event: 'bridge.handler_failed', error: describeError(error) });
+            return {};
+          }
         },
       });
       await client.start({ eventDispatcher: dispatcher });

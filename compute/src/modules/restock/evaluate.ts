@@ -43,6 +43,7 @@ function suggestionReason(input: {
   qualityRisk: boolean;
   slow: boolean;
   quantity: number | null;
+  dailySales: number;
 }): string {
   const blockers: string[] = [];
   if (input.qualityRisk) {
@@ -51,13 +52,17 @@ function suggestionReason(input: {
   if (input.slow) {
     blockers.push('滞销');
   }
+  const reasons: string[] = [];
   if (blockers.length > 0) {
-    return `${blockers.join('、')}，不建议补货`;
+    reasons.push(`${blockers.join('、')}，不建议补货`);
   }
-  if (input.quantity === null) {
-    return '日均销量为 0，请自行决定数量';
+  if (input.dailySales === 0) {
+    reasons.push('日均销量为 0，如需补货请自行决定数量');
   }
-  return `建议补货 ${input.quantity} 件`;
+  if (reasons.length > 0) {
+    return reasons.join('；');
+  }
+  return input.quantity === null ? '无建议补货量' : `建议补货 ${input.quantity} 件`;
 }
 
 export function evaluateSkc(input: {
@@ -82,7 +87,7 @@ export function evaluateSkc(input: {
       : suggestedQuantity({ dailySales, platformStock, band, master, params });
   const reason = [
     triggerReason({ platformStock, sellableDays, master, params }),
-    suggestionReason({ qualityRisk, slow, quantity }),
+    suggestionReason({ qualityRisk, slow, quantity, dailySales }),
   ].join('；');
   return {
     skc: stock.skc,

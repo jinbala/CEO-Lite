@@ -35,7 +35,7 @@
     },
     "action": {
       "type": "object",
-      "description": "卡片回传动作（card.action.trigger 的 action 字段）。",
+      "description": "卡片回传的原始 action 对象。当前桥接的 M-07 确认分支须符合 #/$defs/confirmationCard；通用外壳保持兼容。",
       "additionalProperties": true
     },
     "receivedAt": {
@@ -43,6 +43,37 @@
       "minLength": 1,
       "format": "date-time",
       "description": "桥接进程收到的时刻（ISO 8601）。"
+    }
+  },
+  "$defs": {
+    "confirmationCard": {
+      "description": "M-07 确认回调。eventId 只对同一次投递去重，不可替代按 action.value.key 原子判定卡片状态。",
+      "$ref": "#",
+      "required": ["chatId", "action"],
+      "properties": {
+        "type": { "const": "cardAction" },
+        "action": {
+          "type": "object",
+          "required": ["value"],
+          "properties": {
+            "value": {
+              "type": "object",
+              "required": ["key", "choice"],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "description": "M-07 唯一卡片编号（actionKey），原样转发。"
+                },
+                "choice": {
+                  "enum": ["yes", "no"],
+                  "description": "yes 为确认，no 为驳回；其他值无效。"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

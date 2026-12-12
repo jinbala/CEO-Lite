@@ -141,6 +141,29 @@ describe('补货清单（F3-02 ~ F3-13）', () => {
     expect(above.allItems).toEqual([]);
   });
 
+  it('零日均销量留空并提示自行决定，与算出的 0 件区分（F3-09、INV-06）', () => {
+    const result = run(
+      [
+        snapshot({ skc: 'no-sales', platformStock: 0, sales7d: 0 }),
+        snapshot({ skc: 'zero-qty', platformStock: 17, sales7d: 7, sales30d: 7 }),
+      ],
+      [
+        masterEntry({ skc: 'no-sales', safeStock: 0 }),
+        masterEntry({ skc: 'zero-qty', safeStock: 17 }),
+      ],
+    );
+    const noSales = result.items.find((entry) => entry.skc === 'no-sales');
+    expect(noSales?.sellableDays).toBeNull();
+    expect(noSales?.suggestedQty).toBeNull();
+    expect(noSales?.marks).toContain('slowMoving');
+    expect(noSales?.reason).toContain('滞销，不建议补货');
+    expect(noSales?.reason).toContain('日均销量为 0，如需补货请自行决定数量');
+
+    const zeroQty = result.items.find((entry) => entry.skc === 'zero-qty');
+    expect(zeroQty?.suggestedQty).toBe(0);
+    expect(zeroQty?.reason).toContain('建议补货 0 件');
+  });
+
   it('停止补货的主数据不提醒，也不进数据不全清单', () => {
     const result = run(
       [snapshot({ skc: 'H1', platformStock: 1, sales7d: 14, sales30d: 14 })],
@@ -260,6 +283,91 @@ describe('补货清单（F3-02 ~ F3-13）', () => {
     const backward = run([...items].reverse()).allItems.map((entry) => entry.skc);
     expect(forward).toEqual(['C', 'A', 'B']);
     expect(backward).toEqual(forward);
+  });
+});
+
+describe('旧版 calculateRestock 同批输入对照（F3-18、AC-F3-6）', () => {
+  const cases = [
+    ['hot', 14, 10],
+    ['hot-rounded', 10, 1],
+    ['hot-at-limit', 14, 26],
+    ['stable', 7, 5],
+    ['stable-at-limit', 7, 13],
+    ['out-of-stock', 7, 0],
+    ['observe-with-shortage', 6, 0],
+    ['slow', 2, 0, 0],
+    ['quality-risk', 14, 10, 14, 3.9, 5],
+    ['zero-rating', 14, 10, 14, 0, 5],
+  ] as const;
+
+  // 旧版实际输出，只保留用于比对的字段（来源见模块 README）。未入选的 SKC 不在基线中。
+  const legacy = {
+    hot: ['hot', 2, 10, 5, 24, []],
+    'hot-rounded': ['hot', 1.4285714285714286, 1, 0.7, 24, []],
+    stable: ['steady', 1, 5, 5, 11, []],
+    'out-of-stock': ['steady', 1, 0, 0, 16, ['out-of-stock']],
+    'observe-with-shortage': ['watch', 0.8571428571428571, 0, 0, 0, ['out-of-stock']],
+    'quality-risk': ['hot', 2, 10, 5, 0, ['quality-risk']],
+    'zero-rating': ['hot', 2, 10, 5, 24, []],
+  } as const;
+
+  const result = run(
+    cases.map(([skc, sales7d, platformStock, sales30d = sales7d, rating = 4.5, reviewCount = 20]) =>
+      snapshot({
+        skc,
+        productName: skc,
+        sales7d,
+        platformStock,
+        sales30d,
+        rating,
+        reviewCount,
+        listedDays: 100,
+        cart7d: 0,
+        cartTotal: 0,
+      }),
+    ),
+  );
+
+  it('清单成员与旧版一致，唯一例外是 F3-07 不提醒仅有断货标记的观察档', () => {
+    expect(result.expired).toBe(false);
+    expect(result.incomplete).toEqual([]);
+    expect(result.allItems.map((entry) => entry.skc).sort()).toEqual(
+      Object.keys(legacy)
+        .filter((skc) => skc !== 'observe-with-shortage')
+        .sort(),
+    );
+  });
+
+  it.each([
+    'hot',
+    'hot-rounded',
+    'stable',
+    'out-of-stock',
+  ] as const)('%s：共享档位、销量、库存、可售天数、建议量和标记一致', (skc) => {
+    const [tier, daily, stock, cover, suggested, flags] = legacy[skc];
+    expect(result.allItems.find((entry) => entry.skc === skc)).toMatchObject({
+      band: tier === 'steady' ? 'stable' : tier,
+      dailySales: Number(daily.toFixed(2)),
+      platformStock: stock,
+      sellableDays: Number(cover.toFixed(2)),
+      suggestedQty: suggested,
+      marks: flags.map(() => 'outOfStock'),
+    });
+  });
+
+  it.each([
+    'quality-risk',
+    'zero-rating',
+  ] as const)('%s：F3-10 质量风险输出 null（非旧版数值）及停止补货标记', (skc) => {
+    const [band, dailySales, platformStock, sellableDays] = legacy[skc];
+    expect(result.allItems.find((entry) => entry.skc === skc)).toMatchObject({
+      band,
+      dailySales,
+      platformStock,
+      sellableDays,
+      suggestedQty: null,
+      marks: ['qualityRisk', 'stopRestock'],
+    });
   });
 });
 

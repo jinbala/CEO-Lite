@@ -23,17 +23,6 @@ export interface BridgeEvent {
 }
 
 /** 转发给 n8n 的载荷（EP-F6-03，见 docs/contracts/bridge-event.schema.json）。 */
-export interface BridgePayload {
-  eventId: string;
-  type: BridgeEventType;
-  appRole: AppRole;
-  openId: string;
-  chatId: string;
-  text?: string;
-  action?: Record<string, unknown>;
-  receivedAt: string;
-}
-
 export const bridgePayloadSchema = z
   .object({
     eventId: z.string().min(1),
@@ -46,6 +35,18 @@ export const bridgePayloadSchema = z
     receivedAt: z.string().min(1),
   })
   .strict();
+
+export type BridgePayload = z.infer<typeof bridgePayloadSchema>;
+
+/** M-07 的按钮载荷；保留飞书 action 的其他字段以及 n8n 已消费的原始形状。 */
+export const confirmationActionSchema = z.looseObject({
+  value: z.looseObject({ key: z.string().regex(/\S/u), choice: z.enum(['yes', 'no']) }),
+});
+
+export const confirmationCardPayloadSchema = bridgePayloadSchema.extend({
+  type: z.literal('cardAction'),
+  action: confirmationActionSchema,
+});
 
 function extractMessageText(message: JsonRecord | null): string | null {
   if (message === null) {
@@ -149,7 +150,9 @@ export function buildForwardPayload(event: BridgeEvent, appRole: AppRole): Bridg
   if (event.action !== null) {
     payload.action = event.action;
   }
-  return bridgePayloadSchema.parse(payload) as BridgePayload;
+  return (event.type === 'cardAction' ? confirmationCardPayloadSchema : bridgePayloadSchema).parse(
+    payload,
+  );
 }
 
 export function dedupeKey(eventId: string): string {

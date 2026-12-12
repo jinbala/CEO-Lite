@@ -2,7 +2,7 @@ node_modules/
 dist/
 coverage/
 data/
-spikes/
+/spikes/
 .tmp/
 .env
 .env.*

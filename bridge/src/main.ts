@@ -35,10 +35,10 @@ async function connect(
           runtime.tracker.recordEvent();
           logger.debug({ event: 'bridge.handled', appRole: runtime.app.role, outcome });
         },
-        onCardAction: async (raw) => {
-          const outcome = await runtime.handler.handle(raw);
+        onCardAction: (raw) => {
+          const ack = runtime.handler.handleCardAction(raw);
           runtime.tracker.recordEvent();
-          logger.debug({ event: 'bridge.handled', appRole: runtime.app.role, outcome });
+          return ack;
         },
       });
       await runtime.tracker.markConnected();

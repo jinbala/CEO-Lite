@@ -7,7 +7,7 @@
 - 为 A、B、C 三个应用各开一条出站长连接，每应用一条（F6-01）。应用清单来自 `config/roles.yaml` 的 `app` 字段，加角色只加配置（EP-F6-04）。
 - 订阅 `im.message.receive_v1` 与 `card.action.trigger`（F6-03）。
 - 只处理用户本人、只处理单聊与卡片点击（G-02，`shouldHandle`）。
-- 收到事件立刻返回（不 await 转发结果，3 秒硬性应答，F6-04 / EP-F6-07），后台按 `event_id` 去重后转给本机 n8n（F6-05）。
+- 收到事件立刻返回（不 await 转发结果，3 秒硬性应答，F6-04 / EP-F6-07），后台按 `event_id` 去重后转给本机 n8n（F6-05）。当前卡片入口只接 M-07：用户本人点击且 `action.value` 含非空白 `key` 和 `yes` / `no` 时，回调直接返回 `处理中` toast；无效或非本人的点击不转发，返回空应答。
 - 转发失败最多重试 3 次并退避（首次 + 3 次重试），仍失败写结构化日志并调用计算模块 `/alert`。
 - 断线自动重连并指数退避，上限 60 秒；断线超过 2 分钟发一次告警，恢复后再发一条（F6-07）。
 
@@ -17,7 +17,7 @@
 |---|---|
 | `src/main.ts` | 进程入口：装配连接、healthz（8791）、信号处理 |
 | `src/events.ts` | 纯函数：`normalizeEvent`、`shouldHandle`、`buildForwardPayload`、`dedupeKey`、`decideDedupe`、`backoffDelay`、`summarizeTextForLog` |
-| `src/handler.ts` | 单个事件的处理流程：判重 → 记状态 → 异步转发，带 3 秒应答上限 |
+| `src/handler.ts` | 过滤、即时卡片回执、后台事件去重与转发 |
 | `src/forwarder.ts` | 转发到 n8n，失败重试与退避 |
 | `src/state-client.ts` | 计算模块 `/state/*` 客户端（X-11） |
 | `src/connection.ts` | 连接状态、断线告警与恢复通知 |
@@ -46,8 +46,26 @@
 
 - **状态接口（X-11）**：`POST {COMPUTE}/state/get`，请求 `{key}`；返回 `{value}`（或 `{entry:{value}}`）。`POST {COMPUTE}/state/put`，请求 `{key, value, ttlSeconds}`。鉴权用 `authorization: Bearer <COMPUTE_AUTH_TOKEN>`。去重键为 `event:<event_id>`，TTL 7 天。
 - **告警接口**：`POST {COMPUTE}/alert`，请求 `{message, ...fields}`；返回 404/501 时只记日志（接口可缺）。
-- **转发契约**：`docs/contracts/bridge-event.schema.json`，运行时用 zod 校验同形。携带 `x-bridge-token` 供 n8n 校验来源。
+- **转发契约**：`docs/contracts/bridge-event.schema.json`，M-07 使用 `#/$defs/confirmationCard`；运行时用 zod 校验。`action` 原样转发，携带 `x-bridge-token` 供 n8n 校验来源。
 - **`/healthz`**：`GET /healthz` → `{"ok":true,"apps":{"A":{"connected":true,"lastEventAt":"..."}}}`，供看门狗（F9-08）判断。
+
+### F1 待办查询（M-05 待接线，不由桥接查询）
+
+“读取今日待办”指 M-05 通过配置的清单 ID 查询飞书任务清单「今日待办」，分页读完该清单的未完成任务；“今日”是清单名称，不按截止日期过滤。上游必须区分以下结果，不能把异常当成空列表，也不能回退到跨清单查询：
+
+| 情况 | M-05 约定结果 |
+|---|---|
+| 读取成功（包含确实没有未完成任务） | `{ok:true, action:"query", count, tasks}`，无待办时 `count:0, tasks:[]`，对用户说“今日待办暂无未完成任务” |
+| 清单 ID 未配置 / 已配置清单明确不存在 | `{ok:false, action:"query", error:"tasklist_not_configured"}` / `tasklist_not_found`，提示配置或修复清单，不建替代清单 |
+| 无权限、限流重试后失败、接口/某页异常 | `{ok:false, action:"query", error:"task_query_failed"}`，提示读取失败，不把部分数据当成完整结果 |
+
+当前 `[子] 任务` 查询的是通用 `tasks` 首页，未落实清单、分页及上述错误区分；需修改并部署 M-05 后，用真实清单和应用权限验收。
+
+### F6 确认生命周期（M-07 / X-11 待接线）
+
+- `处理中` 仅表示桥接收到合法点击，不表示卡片状态已变更或动作已执行。同一 `eventId` 在桥接去重；同一卡片的新 `eventId` 仍需转发，由 M-07 按卡片编号对完整 `pending` 状态值做 CAS（`/state/put` 的 `expected`），通过后才可执行确认动作；非 pending/不存在不执行，已确认或已驳回提示“已处理”。同一状态不能由无条件写覆盖。动作本身也要按卡片编号幂等，覆盖重试及进程重启。
+- 定时流程每 10 分钟查可枚举的待确认记录，以卡片发出时间为准：`>=2h` 且 `<24h` 才提醒，每卡至多一次；`>=24h` 优先将 pending 原子改为 expired，不发提醒、不执行动作。点击入口也检查 24 小时截止，不依赖下一次扫描；过期是显式终态，不靠 TTL 删记录来代替。提醒去重、点击、过期须共享持久状态。
+- 仓库当前的请求确认工作流只存 `status/at` 并设 TTL，结果工作流无条件写状态；X-11 HTTP 接口有单键 CAS，但没有待确认项的枚举接口。还需持久待确认索引或枚举接口、n8n 定时触发和 CAS 接线、飞书卡片更新与提醒、动作执行与活动日志。实际 toast 显示和耗时、跨重启点击以及线上定时行为均未验收。
 
 ## 运行
 

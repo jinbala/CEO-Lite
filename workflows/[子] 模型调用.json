@@ -39,7 +39,7 @@
       "name": "准备请求",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [420, 0]
+      "position": [300, 0]
     },
     {
       "parameters": {
@@ -69,7 +69,7 @@
       "name": "调用模型",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [640, 0]
+      "position": [1180, -120]
     },
     {
       "parameters": {
@@ -100,7 +100,7 @@
       "name": "记录用量",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [860, 0]
+      "position": [1400, -120]
     },
     {
       "parameters": {
@@ -110,7 +110,76 @@
       "name": "汇总结果",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1080, 0]
+      "position": [1620, -120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPUTE_BASE_URL }}/usage/check",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: $json.kind }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "n-pre-01",
+      "name": "额度预检",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 0],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-pre-01",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-pre-02",
+      "name": "还有额度吗",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [740, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 额度用尽：不调用模型，直接返回拒绝（F7-19、F7-20）\nconst check = $input.first().json;\nconst reason = String(check.reason ?? 'monthlyBudget');\nconst text =\n  reason === 'dailyLimit'\n    ? `今日对话次数已用完（${check.dailyCount} 次），明天再试；周报和告警不受影响。`\n    : `本月模型预算已到暂停线（已用 ${check.monthCost} 元），对话暂停；周报和告警照常。`;\nreturn [{ json: { text, allowed: false, cost: 0, reason } }];"
+      },
+      "id": "n-pre-03",
+      "name": "整理拒绝结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, -120]
     }
   ],
   "connections": {
@@ -118,7 +187,7 @@
       "main": [
         [
           {
-            "node": "调用模型",
+            "node": "额度预检",
             "type": "main",
             "index": 0
           }
@@ -152,6 +221,35 @@
         [
           {
             "node": "准备请求",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "额度预检": {
+      "main": [
+        [
+          {
+            "node": "还有额度吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "还有额度吗": {
+      "main": [
+        [
+          {
+            "node": "调用模型",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "整理拒绝结果",
             "type": "main",
             "index": 0
           }

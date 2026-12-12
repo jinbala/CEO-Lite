@@ -4,6 +4,7 @@ import {
   backoffDelay,
   bridgePayloadSchema,
   buildForwardPayload,
+  confirmationCardPayloadSchema,
   decideDedupe,
   dedupeKey,
   MAX_BACKOFF_MS,
@@ -35,7 +36,7 @@ function cardEvent(overrides: Partial<BridgeEvent> = {}): BridgeEvent {
     type: 'cardAction',
     chatType: null,
     text: null,
-    action: { value: { cardId: 'card_1' }, tag: 'button' },
+    action: { value: { key: 'card_1', choice: 'yes' }, tag: 'button' },
     ...overrides,
   });
 }
@@ -88,9 +89,23 @@ describe('buildForwardPayload', () => {
     const payload = buildForwardPayload(cardEvent(), 'B');
     expect(payload.type).toBe('cardAction');
     expect(payload.appRole).toBe('B');
-    expect(payload.action).toEqual({ value: { cardId: 'card_1' }, tag: 'button' });
+    expect(payload.action).toEqual({ value: { key: 'card_1', choice: 'yes' }, tag: 'button' });
     expect('text' in payload).toBe(false);
-    expect(bridgePayloadSchema.safeParse(payload).success).toBe(true);
+    expect(confirmationCardPayloadSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it.each([
+    null,
+    {},
+    { key: 'c1' },
+    { choice: 'no' },
+    { key: ' \t', choice: 'yes' },
+    {
+      key: 'c1',
+      choice: 'approve',
+    },
+  ])('M-07 不接受缺失或未知选择：%j', (value) => {
+    expect(() => buildForwardPayload(cardEvent({ action: { value } }), 'A')).toThrow();
   });
 
   it('Schema 要求必填字段 eventId/type/appRole/openId/receivedAt', () => {

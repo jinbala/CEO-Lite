@@ -126,6 +126,9 @@ async function* iterateEntries(zipFile: yauzl.ZipFile): AsyncGenerator<yauzl.Ent
     if (entry === undefined) {
       await new Promise<void>((resolve) => {
         wake = resolve;
+        if (queue.length > 0 || ended) {
+          notify();
+        }
       });
       continue;
     }
@@ -149,10 +152,21 @@ function readEntry(zipFile: yauzl.ZipFile, entry: yauzl.Entry): Promise<Buffer> 
   });
 }
 
-async function collectStream(stream: Readable): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream as AsyncIterable<Buffer>) {
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
+function collectStream(stream: Readable): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let ended = false;
+
+    stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+    stream.once('error', reject);
+    stream.once('end', () => {
+      ended = true;
+      resolve(Buffer.concat(chunks));
+    });
+    stream.once('close', () => {
+      if (!ended) {
+        reject(new Error('zip_stream_closed_before_end'));
+      }
+    });
+  });
 }

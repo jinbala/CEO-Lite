@@ -231,6 +231,40 @@ describe('ZIP 与分片', () => {
     expect(result.aggregates.map((item) => item.skc)).toEqual(['A', 'B', 'C']);
   });
 
+  it('快速连续到达的 ZIP 条目不会丢失唤醒信号', async () => {
+    const parts = await Promise.all(
+      Array.from({ length: 16 }, async (_, index) => ({
+        name: `库存全量_20261210_100510_part-${index + 1}.xlsx`,
+        data: await makeInventoryXlsx([{ skuId: `SKU-${index + 1}`, skc: `SKC-${index + 1}` }]),
+      })),
+    );
+    const zipPath = path.join(directory, '库存全量_20261210_100510-many-parts.zip');
+    await writeFile(zipPath, makeZip(parts));
+
+    const result = await parseInventoryZip(zipPath, OPTIONS);
+
+    expect(result.report.ok).toBe(true);
+    expect(result.skuCount).toBe(parts.length);
+    expect(result.skcCount).toBe(parts.length);
+  });
+
+  it('ZIP 中大于单块的 XLSX 分片可完整读完（Windows 流结束）', async () => {
+    const rows = Array.from({ length: 2000 }, (_, index) => ({
+      skuId: `SKU-${index}`,
+      skc: `SKC-${index}`,
+      skuProductName: `测试商品名称-${index}-用于扩大 XLSX 解压流`,
+    }));
+    const buffer = await makeInventoryXlsx(rows);
+    const zipPath = path.join(directory, '库存全量_20261210_100510-large-part.zip');
+    await writeFile(zipPath, makeZip([{ name: PART_1, data: buffer }]));
+
+    const result = await parseInventoryZip(zipPath, OPTIONS);
+
+    expect(result.report.ok).toBe(true);
+    expect(result.skuCount).toBe(rows.length);
+    expect(result.skcCount).toBe(rows.length);
+  });
+
   it('分片名没有日期时回退到 ZIP 文件名', async () => {
     const buffer = await makeInventoryXlsx([{ skuId: 'S1', skc: 'A' }]);
     const zip = makeZip([{ name: 'part-1.xlsx', data: buffer }]);
