@@ -66,8 +66,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "trCJ83G53VUAA8F5",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {
@@ -93,10 +93,26 @@
   ],
   "connections": {
     "接收告警参数": {
-      "main": [[{ "node": "调统一告警", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "调统一告警",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "调统一告警": {
-      "main": [[{ "node": "[子] 写告警日志", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "[子] 写告警日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {

@@ -123,8 +123,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "RNwwDApQXdwe0ACv",
+          "mode": "id",
           "cachedResultName": "[子] 发消息"
         },
         "workflowInputs": {
@@ -180,8 +180,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "IYP5D0DKXZzNMnyB",
+          "mode": "id",
           "cachedResultName": "[子] 任务"
         },
         "workflowInputs": {
@@ -249,8 +249,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "IYP5D0DKXZzNMnyB",
+          "mode": "id",
           "cachedResultName": "[子] 任务"
         },
         "workflowInputs": {
@@ -279,8 +279,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "IYP5D0DKXZzNMnyB",
+          "mode": "id",
           "cachedResultName": "[子] 任务"
         },
         "workflowInputs": {
@@ -309,8 +309,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "trCJ83G53VUAA8F5",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {
@@ -339,8 +339,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "trCJ83G53VUAA8F5",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {

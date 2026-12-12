@@ -68,8 +68,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "RNwwDApQXdwe0ACv",
+          "mode": "id",
           "cachedResultName": "[子] 发消息"
         },
         "workflowInputs": {
@@ -95,8 +95,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "trCJ83G53VUAA8F5",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {
@@ -141,8 +141,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "trCJ83G53VUAA8F5",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {
@@ -168,25 +168,81 @@
   ],
   "connections": {
     "每天 07:00 汇总": {
-      "main": [[{ "node": "准备参数", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "准备参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "准备参数": {
-      "main": [[{ "node": "读活动日志", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "读活动日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "读活动日志": {
-      "main": [[{ "node": "统计昨日", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "统计昨日",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "统计昨日": {
-      "main": [[{ "node": "发汇总", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "发汇总",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "发汇总": {
-      "main": [[{ "node": "[子] 写汇总日志", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "[子] 写汇总日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "执行失败时": {
-      "main": [[{ "node": "整理失败", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "整理失败",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "整理失败": {
-      "main": [[{ "node": "[子] 写失败日志", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "[子] 写失败日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {

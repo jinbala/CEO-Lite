@@ -6,13 +6,34 @@
         "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
-            { "name": "actionKey", "type": "string" },
-            { "name": "title", "type": "string" },
-            { "name": "detail", "type": "string" },
-            { "name": "receiveId", "type": "string" },
-            { "name": "app", "type": "string" },
-            { "name": "ttlMinutes", "type": "number" },
-            { "name": "action", "type": "object" }
+            {
+              "name": "actionKey",
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "type": "string"
+            },
+            {
+              "name": "detail",
+              "type": "string"
+            },
+            {
+              "name": "receiveId",
+              "type": "string"
+            },
+            {
+              "name": "app",
+              "type": "string"
+            },
+            {
+              "name": "ttlMinutes",
+              "type": "number"
+            },
+            {
+              "name": "action",
+              "type": "object"
+            }
           ]
         }
       },
@@ -29,10 +50,15 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
           ]
         },
-        "options": { "timeout": 20000 }
+        "options": {
+          "timeout": 20000
+        }
       },
       "id": "n-033",
       "name": "取确认令牌",
@@ -54,8 +80,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "RNwwDApQXdwe0ACv",
+          "mode": "id",
           "cachedResultName": "[子] 发消息"
         },
         "workflowInputs": {
@@ -68,7 +94,9 @@
             "card": "={{ $('拼确认卡片').first().json.card }}"
           }
         },
-        "options": { "waitForSubWorkflow": true }
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
       "id": "n-035",
       "name": "发确认卡片",
@@ -93,13 +121,18 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ key: `confirm.${$('拼确认卡片').first().json.key}`, value: { status: 'pending', createdAt: $('拼确认卡片').first().json.createdAt, expiresAt: $('拼确认卡片').first().json.expiresAt, messageId: $('取消息编号').first().json.messageId, action: $('拼确认卡片').first().json.action }, ttlSeconds: $('拼确认卡片').first().json.storeTtlSeconds }) }}",
-        "options": { "timeout": 20000 }
+        "options": {
+          "timeout": 20000
+        }
       },
       "id": "n-036",
       "name": "记确认状态",
@@ -119,13 +152,76 @@
     }
   ],
   "connections": {
-    "接收确认参数": { "main": [[{ "node": "取确认令牌", "type": "main", "index": 0 }]] },
-    "取确认令牌": { "main": [[{ "node": "拼确认卡片", "type": "main", "index": 0 }]] },
-    "拼确认卡片": { "main": [[{ "node": "发确认卡片", "type": "main", "index": 0 }]] },
-    "发确认卡片": { "main": [[{ "node": "取消息编号", "type": "main", "index": 0 }]] },
-    "取消息编号": { "main": [[{ "node": "记确认状态", "type": "main", "index": 0 }]] },
-    "记确认状态": { "main": [[{ "node": "返回待确认", "type": "main", "index": 0 }]] }
+    "接收确认参数": {
+      "main": [
+        [
+          {
+            "node": "取确认令牌",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取确认令牌": {
+      "main": [
+        [
+          {
+            "node": "拼确认卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拼确认卡片": {
+      "main": [
+        [
+          {
+            "node": "发确认卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "发确认卡片": {
+      "main": [
+        [
+          {
+            "node": "取消息编号",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取消息编号": {
+      "main": [
+        [
+          {
+            "node": "记确认状态",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "记确认状态": {
+      "main": [
+        [
+          {
+            "node": "返回待确认",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1", "timezone": "Asia/Shanghai" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
   "active": true
 }

@@ -87,8 +87,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "RNwwDApQXdwe0ACv",
+          "mode": "id",
           "cachedResultName": "[子] 发消息"
         },
         "workflowInputs": {
@@ -114,8 +114,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "trCJ83G53VUAA8F5",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {
@@ -141,19 +141,60 @@
   ],
   "connections": {
     "每小时检查": {
-      "main": [[{ "node": "读导入记录", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "读导入记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "读导入记录": {
-      "main": [[{ "node": "判断导出是否缺失", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "判断导出是否缺失",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "判断导出是否缺失": {
-      "main": [[{ "node": "需要提醒吗", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "需要提醒吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "需要提醒吗": {
-      "main": [[{ "node": "S 应用提醒重新登录", "type": "main", "index": 0 }], []]
+      "main": [
+        [
+          {
+            "node": "S 应用提醒重新登录",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
     },
     "S 应用提醒重新登录": {
-      "main": [[{ "node": "[子] 写导出监控日志", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "[子] 写导出监控日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {

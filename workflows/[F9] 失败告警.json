@@ -23,8 +23,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "0KTA0r5yezQMPHH3",
+          "mode": "id",
           "cachedResultName": "[子] 告警"
         },
         "workflowInputs": {
@@ -50,8 +50,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "pEb1Tuv3j0TUvmRZ",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {

@@ -11,7 +11,8 @@
             {
               "fieldLabel": "数据文件",
               "fieldType": "file",
-              "requiredField": true
+              "requiredField": true,
+              "fieldName": "file"
             },
             {
               "fieldLabel": "来源",
@@ -23,7 +24,8 @@
                   }
                 ]
               },
-              "requiredField": true
+              "requiredField": true,
+              "fieldName": "field1"
             }
           ]
         },
@@ -167,8 +169,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "HnXojCQvnug9q2su",
+          "mode": "id",
           "cachedResultName": "[子] 发消息"
         },
         "workflowInputs": {
@@ -194,8 +196,8 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "name",
+          "value": "pEb1Tuv3j0TUvmRZ",
+          "mode": "id",
           "cachedResultName": "[子] 写日志"
         },
         "workflowInputs": {

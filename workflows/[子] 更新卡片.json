@@ -6,11 +6,26 @@
         "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
-            { "name": "app", "type": "string" },
-            { "name": "messageId", "type": "string" },
-            { "name": "status", "type": "string" },
-            { "name": "title", "type": "string" },
-            { "name": "detail", "type": "string" }
+            {
+              "name": "app",
+              "type": "string"
+            },
+            {
+              "name": "messageId",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "type": "string"
+            },
+            {
+              "name": "detail",
+              "type": "string"
+            }
           ]
         }
       },
@@ -23,13 +38,20 @@
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
           "conditions": [
             {
               "id": "c-141",
               "leftValue": "={{ $json.messageId }}",
               "rightValue": "",
-              "operator": { "type": "string", "operation": "notEmpty" }
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
             }
           ],
           "combinator": "and"
@@ -49,10 +71,15 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "authorization", "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}" }
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $env.COMPUTE_AUTH_TOKEN }}"
+            }
           ]
         },
-        "options": { "timeout": 20000 }
+        "options": {
+          "timeout": 20000
+        }
       },
       "id": "n-142",
       "name": "取应用令牌",
@@ -81,7 +108,10 @@
               "name": "authorization",
               "value": "=Bearer {{ $('取应用令牌').first().json.token }}"
             },
-            { "name": "content-type", "value": "application/json; charset=utf-8" }
+            {
+              "name": "content-type",
+              "value": "application/json; charset=utf-8"
+            }
           ]
         },
         "sendBody": true,
@@ -89,7 +119,11 @@
         "jsonBody": "={{ JSON.stringify({ content: JSON.stringify($('拼更新卡片').first().json.card) }) }}",
         "options": {
           "timeout": 20000,
-          "response": { "response": { "neverError": true } }
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
       },
       "id": "n-144",
@@ -120,17 +154,72 @@
     }
   ],
   "connections": {
-    "接收卡片参数": { "main": [[{ "node": "有卡片编号吗", "type": "main", "index": 0 }]] },
-    "有卡片编号吗": {
+    "接收卡片参数": {
       "main": [
-        [{ "node": "取应用令牌", "type": "main", "index": 0 }],
-        [{ "node": "无卡片编号", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "有卡片编号吗",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "取应用令牌": { "main": [[{ "node": "拼更新卡片", "type": "main", "index": 0 }]] },
-    "拼更新卡片": { "main": [[{ "node": "更新飞书卡片", "type": "main", "index": 0 }]] },
-    "更新飞书卡片": { "main": [[{ "node": "返回更新结果", "type": "main", "index": 0 }]] }
+    "有卡片编号吗": {
+      "main": [
+        [
+          {
+            "node": "取应用令牌",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "无卡片编号",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取应用令牌": {
+      "main": [
+        [
+          {
+            "node": "拼更新卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拼更新卡片": {
+      "main": [
+        [
+          {
+            "node": "更新飞书卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "更新飞书卡片": {
+      "main": [
+        [
+          {
+            "node": "返回更新结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1", "timezone": "Asia/Shanghai" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Shanghai"
+  },
   "active": true
 }
