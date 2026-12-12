@@ -60,7 +60,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "jsonBody": "={{ JSON.stringify($('准备请求').first().json.body) }}",
         "options": {
           "timeout": 45000
         }
@@ -104,7 +104,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const answer = $(\"调用模型\").first().json;\nconst recorded = $(\"记录用量\").first().json;\nconst text = answer.choices?.[0]?.message?.content ?? \"\";\nreturn [{ json: {\n  text,\n  allowed: recorded.decision?.allowed ?? true,\n  cost: recorded.decision?.cost ?? 0,\n  reason: recorded.decision?.reason ?? \"\",\n} }];"
+        "jsCode": "const answer = $(\"调用模型\").first().json;\nconst recorded = $(\"记录用量\").first().json;\nconst text = answer.choices?.[0]?.message?.content ?? \"\";\nconst decision = recorded.decision ?? {};\nconst monthCost = Number(recorded.nextState?.monthlyCost ?? decision.monthlyCost ?? 0);\nreturn [{ json: {\n  text,\n  allowed: decision.allowed ?? true,\n  cost: decision.cost ?? 0,\n  reason: decision.reason ?? \"\",\n  warnBudget: decision.warnBudget === true,\n  monthCost,\n  warnText: decision.warnBudget === true\n    ? `本月模型费用已到 ${monthCost} 元，接近 100 元暂停线。`\n    : \"\",\n} }];"
       },
       "id": "n-010",
       "name": "汇总结果",
